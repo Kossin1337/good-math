@@ -122,8 +122,8 @@ const Packets = () => {
           className="packet-box"
         >
           <div className="packet-headers">
-            <h3 className="packet-header">Pojedyńcze Spotkania</h3>
-            <h4 className="packet-time-amount">( 1-5 lekcji )</h4>
+            <h3 className="packet-header">Egzamin Ósmoklasisty</h3>
+            {/* <h4 className="packet-time-amount">( 1-5 lekcji )</h4> */}
             <h3 className="packet-discount">120 PLN / H</h3>
           </div>
           <div className="packet-description-wrapper">
@@ -158,10 +158,10 @@ const Packets = () => {
           className="packet-box"
         >
           <div className="packet-headers">
-            <h3 className="packet-header">Regularne Zajęcia</h3>
-            <h4 className="packet-time-amount">( powyżej 5 lekcji )</h4>
+            <h3 className="packet-header">Matura Podstawowa</h3>
+            {/* <h4 className="packet-time-amount">( powyżej 5 lekcji )</h4> */}
             {/* <h4 className="packet-time-amount">{`>= 5 lekcji`}</h4> */}
-            <h3 className="packet-discount">110 PLN / H</h3>
+            <h3 className="packet-discount">120 PLN / H</h3>
           </div>
           <div className="packet-description-wrapper">
             <div className="packet-info">
@@ -200,9 +200,9 @@ const Packets = () => {
           className="packet-box"
         >
           <div className="packet-headers">
-            <h3 className="packet-header">Stały Klient</h3>
-            <h4 className="packet-time-amount">( powyżej 10 lekcji )</h4>
-            <h3 className="packet-discount">100 PLN / H</h3>
+            <h3 className="packet-header">Matura Rozszerzona</h3>
+            {/* <h4 className="packet-time-amount">( powyżej 10 lekcji )</h4> */}
+            <h3 className="packet-discount">140 PLN / H</h3>
           </div>
           <div className="packet-description-wrapper">
             <div className="packet-info">
