@@ -47,11 +47,12 @@ Flow when a visitor clicks "Zaplanuj Lekcje":
 ### 3.1 Principle: Google Calendar is the single source of truth for *time*
 
 - Availability = working hours **minus** busy intervals from `freebusy`.
-- A booking **creates a Calendar event immediately**, so the slot disappears from
-  `freebusy` for the next visitor. No separate "slots" table has to be kept in
+- A booking request **creates a tentative Calendar event immediately**
+  (title prefix `[WSTĘPNA]`), so the slot disappears from `freebusy` for the
+  next visitor while Wojtek decides. No separate "slots" table has to be kept in
   sync.
-- The tutor manages everything from Google Calendar: deleting an event frees the
-  slot automatically; adding a private event blocks it.
+- Approving renames the event to the final title; rejecting deletes it, which
+  frees the slot automatically. Adding a private event in Calendar blocks a slot.
 - Firestore stores the **business record** (who booked, contact data, school,
   online/onsite, status) and the Calendar `eventId` for each slot.
 
@@ -70,7 +71,7 @@ CalendarForm    ──POST /api/bookings ─────────────
                                                                slots/{YYYY-MM-DD_HH:MM}
                                                             4. calendar.events.insert (per slot)
                                                             5. Firestore bookings/{id} (Admin SDK)
-                                                            6. e-mail confirmation to client + tutor
+                                                            6. notify Wojtek (push + e-mail), confirm receipt to client
    ◀── { bookingId, status } ──────────────────────────────┘
 ```
 
@@ -122,7 +123,7 @@ export const bookingConfig = {
   bufferMinutes: 0,        // gap required between lessons
   minLeadHours: 12,        // earliest bookable start from "now"
   horizonDays: 30,
-  maxSlotsPerBooking: 4,
+  maxSlotsPerBooking: 10,
 };
 ```
 
@@ -152,19 +153,35 @@ duplicated.
 Because availability is derived from Calendar, a lock doc only has to live until
 the event exists (plus a short TTL for failed requests).
 
-### 3.7 Confirmation model
+### 3.7 Confirmation model: Wojtek approves every request
 
-Two reasonable modes; pick one:
+Decided: nothing is final until Wojtek acts. A request blocks the slot at once
+(tentative event) so two clients cannot ask for the same time, but the client
+is told "zgłoszenie przyjęte, czekaj na potwierdzenie", not "zarezerwowane".
 
-- **Auto-confirm (recommended):** event created as confirmed, client gets the
-  confirmation e-mail at once. Tutor rejects by deleting the event; a Calendar
-  push notification (or a nightly job) marks the Firestore booking `cancelled`
-  and e-mails the client.
-- **Tutor approval:** event created with title prefix `[WSTĘPNA]` so the slot is
-  blocked, tutor confirms from an e-mail link or a tiny admin page; then the
-  title is updated and the client is notified.
+A request may contain **up to 10 slots** (several lessons at once). Each slot
+is reviewed on its own, so Wojtek can approve three, reject one and propose a
+different hour for another.
 
-Both block the slot immediately, which is what matters for correctness.
+Slot status machine:
+
+```
+requested ──approve──▶ approved
+    │
+    ├──reject───────▶ rejected          (tentative event deleted, slot free again)
+    │
+    └──propose(newTime)──▶ proposed ──client accepts──▶ approved
+                                 └──client declines──▶ rejected
+                                 └──48 h no answer───▶ expired (event deleted)
+```
+
+- `propose`: the old tentative event is deleted and a new tentative event is
+  created at the proposed time (so the proposed slot is held). The client gets
+  an e-mail with "Akceptuję" / "Nie pasuje" links signed with a token.
+- Every transition updates the Calendar event (title, description with client
+  data) and the Firestore booking, and sends the matching e-mail to the client.
+- Request-level status is derived: `pending` while any slot is `requested` or
+  `proposed`, otherwise `closed`.
 
 ### 3.8 Google credentials: service account vs. the tutor's OAuth token
 
@@ -192,8 +209,9 @@ Two paths, same Express code either way:
 - **Standalone Node host** (Render, Railway, Fly): run `src/server.ts`, serve the
   built SPA from the same process, env vars for secrets.
 
-Either way the server should own all Firestore writes, and Firestore security
-rules should deny client writes entirely.
+Either way the server owns all Firestore writes. Clients (visitors) get no
+Firestore access at all; the owner panel gets **read** access to `bookings`
+when signed in as Wojtek (see 3.11).
 
 ### 3.10 Security and hygiene
 
@@ -206,20 +224,83 @@ rules should deny client writes entirely.
 - Delete `Calendar.tsx` / `GoogleCalendarEmbed.tsx` and `CustomHourPicker.tsx`
   if the embed is abandoned.
 
+### 3.11 Owner panel and instant notifications
+
+Wojtek needs one place where every request appears the moment it arrives and
+where he can act on it from his phone.
+
+**Panel:** a protected route `/panel` inside the same React app.
+
+- Sign-in with Firebase Auth (Google provider), allowed only for Wojtek's
+  e-mail (checked in Firestore rules and on every admin API call via the
+  Firebase ID token).
+- Live list from Firestore `onSnapshot` on `bookings` ordered by `createdAt`,
+  filtered by tab: *Nowe* (pending), *Zaakceptowane*, *Odrzucone*, *Wszystkie*.
+  New requests appear instantly without refresh.
+- Each request card: client name, phone (tap to call), e-mail, school/class,
+  online/onsite, note, and one row per slot with the date, time and buttons
+  **Akceptuj**, **Odrzuć**, **Zaproponuj inną godzinę** (opens the same
+  availability grid used by clients, pre-filtered to that day ±3 days).
+- Actions call `POST /api/admin/bookings/:id/slots/:slotId/{approve|reject|propose}`
+  with the ID token; the server does the Calendar + Firestore + e-mail work.
+- Installable as a PWA (manifest + service worker) so it sits on the home
+  screen like an app.
+
+**Notifications, in layers (all fire on every new request):**
+
+| Channel | Latency | How |
+|---------|---------|-----|
+| Web push to phone/desktop | seconds | Firebase Cloud Messaging; the panel asks for permission once and stores the device token in `ownerDevices`. Tapping the notification opens the request in the panel. Works when the panel is closed, provided the PWA is installed (required on iOS). |
+| E-mail to Wojtek | seconds–minutes | Always sent; contains the client data and the requested slots, plus deep links to the request in the panel. Fallback if push is not granted. |
+| Calendar itself | immediate | The tentative `[WSTĘPNA]` event is visible in Google Calendar on his phone the moment the request arrives, with the client's name in the title. |
+
+Optional later: a Telegram bot message with inline Approve/Reject buttons
+(free, very reliable on phones) or SMS via a Polish gateway (SMSAPI) for
+requests made for the same day.
+
+**Data model (Firestore):**
+
+```
+bookings/{bookingId}
+  contact: { fullName, email, phone }
+  school, classSemester, where, additionalInfo
+  status: "pending" | "closed"
+  createdAt, updatedAt
+  slots: [{
+    slotId, date, start, durationMinutes,
+    status: "requested" | "approved" | "rejected" | "proposed" | "expired",
+    proposed?: { date, start },
+    calendarEventId, decidedAt
+  }]
+  clientToken            // signed, for accept/decline links
+
+slots/{date_start}       // lock docs, one per held slot → bookingId
+ownerDevices/{token}     // FCM tokens of Wojtek's devices
+```
+
 ## 4. Implementation plan
 
 | Phase | Work | Outcome |
 |-------|------|---------|
-| 0 | Commit `src/server.ts` + routes. Fix the `+01:00` offset. Move `WORKING_HOURS` and durations to `bookingConfig.ts` on the server. | Shared, correct backend baseline. |
+| 0 | Commit `src/server.ts` + routes. Fix the `+01:00` offset. Move `WORKING_HOURS`, durations and the 10-slot limit to `bookingConfig.ts` on the server. | Shared, correct backend baseline. |
 | 1 | `GET /api/availability` for a date range; client uses TanStack Query; grey out full days; delete per-day fetch. | Fast, accurate availability UI. |
-| 2 | `POST /api/bookings` with validation, freebusy re-check, lock docs, `events.insert`, Admin SDK write. Lock down Firestore rules. | No double bookings; Calendar reflects bookings instantly. |
-| 3 | E-mail confirmations (client + tutor), cancel link with a signed token, `409` handling in the UI. | Complete booking loop. |
-| 4 | Optional: tutor approval mode, Calendar push notifications → Firestore status sync, small admin list of bookings. | Operations. |
+| 2 | `POST /api/bookings`: validation, freebusy re-check, lock docs, tentative `events.insert`, Admin SDK write, e-mail to Wojtek, receipt e-mail to client. Lock down Firestore rules. | Requests block slots instantly; Wojtek is informed. |
+| 3 | Owner panel `/panel`: Google sign-in, live list, approve / reject / propose; admin endpoints; client accept/decline links; status e-mails. | Full approval loop. |
+| 4 | Web push (FCM) + PWA install; 48 h expiry job for unanswered proposals. | Instant notifications on the phone. |
+| 5 | Optional: Telegram/SMS channel, Calendar push notifications → status sync when Wojtek deletes an event directly in Calendar. | Operations polish. |
 
-## 5. Decisions needed from the owner
+## 5. Decisions
 
-1. Auto-confirm or tutor approval (3.7)?
-2. Service account + own e-mails, or OAuth for Google invites / Meet links (3.8)?
-3. Hosting: Firebase Functions or a standalone Node host (3.9)?
-4. Rule values: buffer between lessons, minimum lead time, max slots per request.
-5. Keep multi-slot booking (several lessons in one request) or one slot per request?
+Decided:
+
+- Wojtek approves, rejects or proposes a new hour for every slot (3.7).
+- Up to 10 slots per request; each slot reviewed individually.
+- Owner panel at `/panel` with live list and web push + e-mail notifications (3.11).
+
+Still open:
+
+1. Service account + own e-mails, or OAuth for Google invites / Meet links (3.8)?
+2. Hosting: Firebase Functions or a standalone Node host (3.9)?
+3. Rule values: buffer between lessons, minimum lead time (same-day requests allowed?).
+4. How long a proposed hour waits for the client before it expires (48 h suggested).
+5. Which e-mail sender to use (Gmail app password via Nodemailer, Resend, Brevo).
