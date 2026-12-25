@@ -99,7 +99,7 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
   };
 
   return (
-    <form className="contact-form" onSubmit={handleSubmit(submitData)}>
+    <form className="calendar-form" onSubmit={handleSubmit(submitData)}>
       <h2 className="sub-heading">Wprowadź dane kontaktowe</h2>
 
       <input {...register("fullName")} placeholder="Imię i nazwisko" />

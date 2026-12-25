@@ -48,14 +48,20 @@ const Main = () => {
           variants={slightTextAppear(2)}
           className="main-item-box-wrapper"
         >
-          <div className="main-item-box phone-box">
+          <a className="main-item-box phone-box" href="tel:+48601359229" aria-label="Zadzwoń">
             <PhoneIcon />
             <h3 className="subsub-heading">+48 601 359 229</h3>
-          </div>
-          <div className="main-item-box location-box">
+          </a>
+          <a
+            className="main-item-box location-box"
+            href="https://maps.google.com/?q=ul.+Chodecka+1,+Warszawa"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Pokaż na mapie"
+          >
             <LocationIcon />
             <h3 className="subsub-heading">ul. Chodecka 1</h3>
-          </div>
+          </a>
         </motion.div>
       </div>
 

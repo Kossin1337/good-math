@@ -26,9 +26,11 @@
       display: flex;
       align-items: center;
       gap: 1rem;
+      text-decoration: none;
 
       h3 {
         cursor: pointer;
+        white-space: nowrap;
 
         &:hover {
           background: -webkit-linear-gradient(var(--main-special-1), var(--sub-special-1));
@@ -65,5 +67,72 @@
     font-style: normal;
     margin-top: 1rem;
     margin-bottom: 0.75rem;
+  }
+}
+
+/* ===========================
+   MEDIA QUERIES - CONTACT
+   =========================== */
+@media (max-width: 1320px) {
+  .contact-section {
+    padding: 8vh 8%;
+    .header .section-header {
+      font-size: 3rem;
+    }
+  }
+}
+
+@media (max-width: 1024px) {
+  .contact-section {
+    padding: 8vh 6%;
+    .header .section-header {
+      font-size: 2.6rem;
+    }
+    .form-header {
+      font-size: 1.5rem;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .contact-section {
+    padding: 6vh 5%;
+
+    .header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.25rem;
+
+      .section-header {
+        font-size: 2.2rem;
+      }
+
+      .phone-box {
+        transform: none;
+        margin-bottom: 0.5rem;
+      }
+    }
+
+    .form-header {
+      font-size: 1.35rem;
+    }
+
+    .form-description {
+      font-size: 0.9rem;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .contact-section {
+    .header .section-header {
+      font-size: 1.9rem;
+    }
+    .form-header {
+      font-size: 1.2rem;
+    }
+    .form-description {
+      font-size: 0.8rem;
+    }
   }
 }

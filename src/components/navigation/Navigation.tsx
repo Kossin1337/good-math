@@ -11,6 +11,18 @@ const Navigation = () => {
 
   const toggleMenu = () => setMenuOpen((prev) => !prev);
 
+  // lock page scroll + close on Escape while the mobile panel is open
+  useEffect(() => {
+    if (!menuOpen) return;
+    document.body.classList.add("no-scroll");
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.classList.remove("no-scroll");
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   // List of section IDs
   const sections = [
     // { id: "home", label: HomeIcon },
@@ -55,11 +67,20 @@ const Navigation = () => {
       </a>
 
       {/* BURGER BUTTON (visible only on mobile) */}
-      <button className={`burger ${menuOpen ? "open" : ""}`} onClick={toggleMenu} aria-label="Menu">
+      <button
+        className={`burger ${menuOpen ? "open" : ""}`}
+        onClick={toggleMenu}
+        aria-label="Menu"
+        aria-expanded={menuOpen}
+      >
         <span></span>
         <span></span>
         <span></span>
       </button>
+
+      {menuOpen && (
+        <button className="menu-backdrop" aria-label="Zamknij menu" onClick={() => setMenuOpen(false)} />
+      )}
 
       <ul className={`navigation-menu ${menuOpen ? "show" : ""}`}>
         {menuOpen && (

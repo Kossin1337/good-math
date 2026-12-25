@@ -17,16 +17,18 @@ const Contact = () => {
         >
           Kontakt
         </motion.h2>
-        <motion.div
+        <motion.a
           initial="hidden"
           whileInView="show"
           variants={sectionHeader()}
           viewport={{ once: true, amount: 0.25 }}
           className="phone-box"
+          href="tel:+48601359229"
+          aria-label="Zadzwoń"
         >
           <PhoneIcon />
           <h3 className="subsub-heading">+48 601 359 229</h3>
-        </motion.div>
+        </motion.a>
       </div>
       <motion.h2
         initial="hidden"

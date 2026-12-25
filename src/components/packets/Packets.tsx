@@ -145,8 +145,6 @@ const Packets = () => {
               <RubicksCubeIcon />
               <span className="packet-description">Indywidualny plan rozwoju i działania</span>
             </div>
-            <span className="packet-description"></span>
-            <span className="packet-description"></span>
           </div>
           <span className="additional-info">Pierwsza lekcja 80PLN / H</span>
         </motion.div>

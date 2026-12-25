@@ -1,4 +1,5 @@
 .navigation {
+  --nav-h: 79px;
   // position: fixed;
   position: sticky;
   top: 0;
@@ -195,11 +196,14 @@
 
   .navigation-menu {
     position: fixed;
-    top: 79px; // add Y offset under navbar
+    top: var(--nav-h); // add Y offset under navbar
     right: 0;
-    height: calc(100vh - 79px);
+    height: calc(100vh - var(--nav-h));
+    height: calc(100dvh - var(--nav-h));
     width: 70vw;
     max-width: 360px;
+    overflow-y: auto;
+    visibility: hidden;
 
     flex-direction: column;
     align-items: center;
@@ -223,6 +227,29 @@
     a {
       width: 100%;
       text-align: center;
+    }
+
+    /* booking button must fit inside the panel */
+    .cta-button-link {
+      width: 85%;
+      display: flex;
+      justify-content: center;
+
+      .button {
+        width: 100%;
+        min-width: 0;
+
+        .icon {
+          left: auto;
+          right: 1.25rem;
+          transform: none;
+        }
+      }
+
+      .button:hover .icon,
+      .button:active .icon {
+        transform: none;
+      }
     }
 
     .menu-item {
@@ -266,6 +293,7 @@
   .navigation-menu.show {
     transform: translateX(0);
     opacity: 1;
+    visibility: visible;
 
     .home-link {
       display: none !important;
@@ -278,9 +306,23 @@
   }
 }
 
+/* dim + click-away layer behind the open panel */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
 /* 📱 Small phones */
 @media (max-width: 480px) {
   .navigation {
+    --nav-h: 52px;
     padding: 0.5rem 1rem;
 
     .logo {

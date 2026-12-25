@@ -16,12 +16,43 @@
   // --sub-special-1: #004300;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   min-height: 100vh;
-  max-width: 100vw;
 
   overflow-y: scroll;
-  overflow-x: hidden;
+
+  &.no-scroll {
+    overflow: hidden;
+  }
+}
+
+/* keep section headings clear of the sticky navigation on anchor jumps */
+section[id] {
+  scroll-margin-top: 80px;
+}
+
+@media (max-width: 480px) {
+  section[id] {
+    scroll-margin-top: 56px;
+  }
+}
+
+/* respect users who turned animations off */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 h1,

@@ -1,21 +1,22 @@
 .calendar-modal-wrapper {
   position: fixed;
-  overflow-y: scroll;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   inset: 0;
-  z-index: 999;
+  z-index: 10050; // above the sticky navigation and burger
   top: 0;
   left: 0;
   margin: 0;
-  padding: 0;
+  padding: 1rem;
   box-sizing: border-box;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
 
-  width: 100vw;
-  max-width: 100vw;
+  width: 100%;
+  max-width: 100%;
   height: 100vh;
-  max-height: 100vh;
+  height: 100dvh;
 
   background-color: transparent;
 
@@ -31,10 +32,23 @@
   .calendar-modal {
     z-index: 111;
     position: relative;
+    margin: auto; // centered when it fits, top-aligned + scrollable when it doesn't
+    width: 100%;
+    max-width: 450px;
     background: #0a0a0a;
 
     border: 2px solid #252525;
     border-radius: 20px;
     overflow: hidden;
+  }
+}
+
+@media (max-width: 480px) {
+  .calendar-modal-wrapper {
+    padding: 0.5rem;
+
+    .calendar-modal {
+      border-radius: 16px;
+    }
   }
 }

@@ -140,8 +140,8 @@
       }
       .additional-info {
         text-wrap: nowrap !important;
-        position: absolute;
-        bottom: 0.5rem;
+        margin-top: auto;
+        padding-top: 1.5rem;
 
         width: 100%;
         text-align: center;
@@ -166,6 +166,8 @@
 @media (max-width: 1168px) {
   .packets-section {
     position: relative;
+    max-height: none;
+    padding: 8vh 5%;
 
     .packets-info {
       text-align: center;
@@ -175,8 +177,9 @@
     /* neon arrows – visible only on small screens */
     .packets-arrows {
       display: flex !important;
-      justify-content: space-evenly !important;
+      justify-content: center !important;
       gap: 1.25rem;
+      margin-top: 1.25rem;
       z-index: 5;
 
       /* dim arrows at bounds (class set in TS) */
@@ -236,6 +239,7 @@
         max-width: 90%;
         min-width: 90%;
         scroll-snap-align: center;
+        padding-bottom: 1.25rem;
       }
     }
   }
