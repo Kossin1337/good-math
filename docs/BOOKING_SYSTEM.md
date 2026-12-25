@@ -224,59 +224,69 @@ when signed in as Wojtek (see 3.11).
 - Delete `Calendar.tsx` / `GoogleCalendarEmbed.tsx` and `CustomHourPicker.tsx`
   if the embed is abandoned.
 
-### 3.11 Owner panel and instant notifications
+### 3.11 Owner panel and instant notifications — **implemented (v2 branch)**
 
-Wojtek needs one place where every request appears the moment it arrives and
-where he can act on it from his phone.
+Route `/admin` in the same React app (code-split, visitors never download it).
 
-**Panel:** a protected route `/panel` inside the same React app.
+**Access**
 
-- Sign-in with Firebase Auth (Google provider), allowed only for Wojtek's
-  e-mail (checked in Firestore rules and on every admin API call via the
-  Firebase ID token).
-- Live list from Firestore `onSnapshot` on `bookings` ordered by `createdAt`,
-  filtered by tab: *Nowe* (pending), *Zaakceptowane*, *Odrzucone*, *Wszystkie*.
-  New requests appear instantly without refresh.
-- Each request card: client name, phone (tap to call), e-mail, school/class,
-  online/onsite, note, and one row per slot with the date, time and buttons
-  **Akceptuj**, **Odrzuć**, **Zaproponuj inną godzinę** (opens the same
-  availability grid used by clients, pre-filtered to that day ±3 days).
-- Actions call `POST /api/admin/bookings/:id/slots/:slotId/{approve|reject|propose}`
-  with the ID token; the server does the Calendar + Firestore + e-mail work.
-- Installable as a PWA (manifest + service worker) so it sits on the home
-  screen like an app.
+- Google sign-in (Firebase Auth). Only e-mails listed in `VITE_ADMIN_EMAILS`
+  get in; the same list lives in `firestore.rules → isOwner()`.
+- Without Firebase config (or with `VITE_ADMIN_DEMO=true`) the panel runs on
+  local sample data with a visible **DEMO** badge, so the UI can be reviewed
+  before the backend is wired. Clicking the badge resets the sample data.
 
-**Notifications, in layers (all fire on every new request):**
+**Tabs**
 
-| Channel | Latency | How |
-|---------|---------|-----|
-| Web push to phone/desktop | seconds | Firebase Cloud Messaging; the panel asks for permission once and stores the device token in `ownerDevices`. Tapping the notification opens the request in the panel. Works when the panel is closed, provided the PWA is installed (required on iOS). |
-| E-mail to Wojtek | seconds–minutes | Always sent; contains the client data and the requested slots, plus deep links to the request in the panel. Fallback if push is not granted. |
-| Calendar itself | immediate | The tentative `[WSTĘPNA]` event is visible in Google Calendar on his phone the moment the request arrives, with the client's name in the title. |
+| Tab | What it does |
+|-----|--------------|
+| **Zgłoszenia** | Live list of requests from Firestore `meetings`. Filter chips *Nowe / Zaakceptowane / Odrzucone / Wszystkie* with counts. Each slot has **Akceptuj**, **Odrzuć**, **Inna godzina** (date + time → status *Zaproponowano*, plus **Kopiuj SMS** which puts a ready Polish message in the clipboard). Accepting a slot links or creates the client card. **+ Rozliczenie** jumps to the ledger with the lesson prefilled. |
+| **Klienci** | Client cards: code, name, lessons count, last lesson, **current balance** (red = owes, green = prepaid). Expand for full contact data, notes, edit form, last entries and a shortcut to add a ledger entry. |
+| **Rozliczenia** | The accounting ledger (below). |
 
-Optional later: a Telegram bot message with inline Approve/Reject buttons
-(free, very reliable on phones) or SMS via a Polish gateway (SMSAPI) for
-requests made for the same day.
+**Ledger table** — `DATA · KLIENT · GODZINA · CENA · PŁATNOŚĆ · SALDO · INFO`
 
-**Data model (Firestore):**
+- *Klient* shows initials + short code (e.g. `GW K-001`); hovering shows the
+  full name.
+- *Płatność* shows the amount paid with this entry and the method
+  (Gotówka / BLIK / Przelew / Nieopłacone).
+- *Saldo* is the client's running balance right after that row:
+  `Σ wpłaty − Σ ceny`. Negative = the client owes, positive = prepaid credit.
+  Computed over the whole history, so filters never distort it.
+- *Info* hovers a preview of the note; clicking expands the row with phone
+  (tap-to-call), e-mail, address, school, notes, and Edit / Delete.
+- Summary tiles for the current filter: lessons, charged, collected, cash,
+  BLIK, transfer, **Do zapłaty** (sum of negative balances), Nadpłaty.
+- Filters: month, client, payment method, free-text search. **Eksport CSV**
+  (semicolon-separated, opens in Excel PL).
+- Entry form: client, date, time, duration 1h/1.5h/2h or *tylko wpłata*
+  (payment without a lesson), rate 80/120/140 zł/h → price auto-filled and
+  editable, amount paid (with "= cena" shortcut), method, note.
+
+**Notifications while the panel is open**
+
+- Tab title shows `(n)` pending slots; the *Zgłoszenia* tab has a badge.
+- "🔔 Włącz powiadomienia" asks for browser permission; afterwards every new
+  request that arrives through `onSnapshot` shows a system notification.
+- Push to a closed phone (FCM) and e-mail remain planned, see below.
+
+**Data model (Firestore)**
 
 ```
-bookings/{bookingId}
-  contact: { fullName, email, phone }
-  school, classSemester, where, additionalInfo
-  status: "pending" | "closed"
-  createdAt, updatedAt
-  slots: [{
-    slotId, date, start, durationMinutes,
-    status: "requested" | "approved" | "rejected" | "proposed" | "expired",
-    proposed?: { date, start },
-    calendarEventId, decidedAt
-  }]
-  clientToken            // signed, for accept/decline links
+meetings/{id}            // written by the public form, unchanged shape
+  review: { [slotId]: { status, proposed?: {date, start}, decidedAt } }   // added by panel
+  clientId                                                                // added by panel
 
-slots/{date_start}       // lock docs, one per held slot → bookingId
-ownerDevices/{token}     // FCM tokens of Wojtek's devices
+clients/{id}   { code, fullName, phone, email, address, school, classSemester, notes, createdAt }
+ledger/{id}    { date, clientId, start, end, price, paid, method, note, createdAt }
 ```
+
+Security rules: `firestore.rules` in the repo (deploy with
+`firebase deploy --only firestore:rules`). Visitors can only *create*
+`meetings` / `contact`; everything else is owner-only.
+
+Code: `src/admin/` — `data/` (types, repository interface, Firestore and demo
+implementations, `ledgerMath.ts` with unit tests), `pages/`, `auth/`.
 
 ## 4. Implementation plan
 
@@ -285,7 +295,7 @@ ownerDevices/{token}     // FCM tokens of Wojtek's devices
 | 0 | Commit `src/server.ts` + routes. Fix the `+01:00` offset. Move `WORKING_HOURS`, durations and the 10-slot limit to `bookingConfig.ts` on the server. | Shared, correct backend baseline. |
 | 1 | `GET /api/availability` for a date range; client uses TanStack Query; grey out full days; delete per-day fetch. | Fast, accurate availability UI. |
 | 2 | `POST /api/bookings`: validation, freebusy re-check, lock docs, tentative `events.insert`, Admin SDK write, e-mail to Wojtek, receipt e-mail to client. Lock down Firestore rules. | Requests block slots instantly; Wojtek is informed. |
-| 3 | Owner panel `/panel`: Google sign-in, live list, approve / reject / propose; admin endpoints; client accept/decline links; status e-mails. | Full approval loop. |
+| 3 | ~~Owner panel~~ **done**: `/admin` with Zgłoszenia / Klienci / Rozliczenia, Google sign-in, demo mode, unit + e2e tested. Remaining: client accept/decline links and status e-mails (needs the server). | Full approval loop. |
 | 4 | Web push (FCM) + PWA install; 48 h expiry job for unanswered proposals. | Instant notifications on the phone. |
 | 5 | Optional: Telegram/SMS channel, Calendar push notifications → status sync when Wojtek deletes an event directly in Calendar. | Operations polish. |
 
@@ -295,7 +305,7 @@ Decided:
 
 - Wojtek approves, rejects or proposes a new hour for every slot (3.7).
 - Up to 10 slots per request; each slot reviewed individually.
-- Owner panel at `/panel` with live list and web push + e-mail notifications (3.11).
+- Owner panel at `/admin` with live list, accounting ledger with running balance, browser notifications (3.11) — built.
 
 Still open:
 

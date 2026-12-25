@@ -1,0 +1,557 @@
+/* Owner panel – same neon palette and type as the public site. */
+
+.admin-boot {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #050505;
+  color: #9a9a9a;
+  font-family: "Nunito Sans", sans-serif;
+}
+
+.admin {
+  --bg: #050505;
+  --card: #0b0b0b;
+  --line: rgba(225, 225, 225, 0.12);
+  --line-strong: rgba(57, 255, 20, 0.35);
+  --text: #f2f2f2;
+  --muted: #9a9a9a;
+  --neon: var(--main-special-1);
+  --neon-dark: var(--sub-special-1);
+  --danger: #ff5c5c;
+  --warn: #ffb347;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Nunito Sans", sans-serif;
+  display: flex;
+  flex-direction: column;
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Bruno Ace SC", sans-serif;
+    font-weight: 400;
+    margin: 0;
+  }
+  h2 {
+    font-size: 1.75rem;
+    background: -webkit-linear-gradient(var(--neon), var(--neon-dark));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  h3 {
+    font-size: 1.1rem;
+    color: #fff;
+  }
+  a {
+    color: var(--neon);
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: var(--text);
+    background: #0e0e0e;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+    outline: none;
+    min-width: 0;
+    &:focus {
+      border-color: var(--line-strong);
+      box-shadow: 0 0 0 3px rgba(57, 255, 20, 0.1);
+    }
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+  select option {
+    background: #0e0e0e;
+  }
+}
+
+/* ---------- header ---------- */
+.admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.6rem 2rem;
+  background: rgba(5, 5, 5, 0.96);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+
+  &__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    white-space: nowrap;
+  }
+  &__sub {
+    font-family: "Bruno Ace SC", sans-serif;
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  &__user {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    img {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+    }
+  }
+}
+
+.admin-logo {
+  font-family: "Bruno Ace SC", sans-serif;
+  font-size: 1.15rem;
+  color: #fff;
+  text-decoration: none;
+  margin: 0;
+}
+
+.demo-badge {
+  font-family: "Bruno Ace SC", sans-serif;
+  font-size: 0.65rem;
+  letter-spacing: 1px;
+  color: var(--warn);
+  background: rgba(255, 179, 71, 0.08);
+  border: 1px solid rgba(255, 179, 71, 0.4);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 0.25rem;
+
+  a {
+    position: relative;
+    font-family: "Bruno Ace SC", sans-serif;
+    font-size: 0.85rem;
+    color: #d8d8d8;
+    text-decoration: none;
+    padding: 0.5rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    transition: all 0.2s;
+
+    &:hover {
+      color: #fff;
+      border-color: var(--line);
+    }
+    &.active {
+      color: var(--neon);
+      border-color: var(--line-strong);
+      background: rgba(57, 255, 20, 0.06);
+      box-shadow: 0 0 12px rgba(57, 255, 20, 0.15);
+    }
+  }
+  .badge {
+    margin-left: 0.4rem;
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.3rem;
+    height: 1.3rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--neon);
+    color: #000;
+    font-family: "Nunito Sans", sans-serif;
+    font-weight: 800;
+    font-size: 0.75rem;
+  }
+}
+
+.admin-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 4rem;
+}
+
+/* ---------- shared bits ---------- */
+.admin-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+
+  &__actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+}
+
+.admin-muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0;
+}
+.admin-error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+.center {
+  text-align: center;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-btn {
+  font-family: "Bruno Ace SC", sans-serif;
+  font-size: 0.8rem;
+  letter-spacing: 0.3px;
+  color: #eee;
+  background: #101010;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.55rem 1rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all 0.2s;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(57, 255, 20, 0.15);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  &--primary {
+    color: #000;
+    background: linear-gradient(90deg, var(--neon), #00b200);
+    border-color: transparent;
+    &:hover:not(:disabled) {
+      color: #000;
+      box-shadow: 0 0 18px rgba(57, 255, 20, 0.4);
+    }
+  }
+  &--ok {
+    color: var(--neon);
+    border-color: rgba(57, 255, 20, 0.35);
+  }
+  &--danger {
+    color: var(--danger);
+    border-color: rgba(255, 92, 92, 0.35);
+    &:hover:not(:disabled) {
+      border-color: var(--danger);
+      box-shadow: 0 0 12px rgba(255, 92, 92, 0.2);
+    }
+  }
+  &--small {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.7rem;
+  }
+}
+
+.admin-panel-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  h3 {
+    margin-bottom: 1rem;
+  }
+}
+
+.filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+
+  select,
+  input {
+    flex: 1 1 180px;
+  }
+}
+
+.money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &--neg {
+    color: var(--danger);
+    font-weight: 700;
+  }
+  &--pos {
+    color: var(--neon);
+    font-weight: 700;
+  }
+  &--zero {
+    color: var(--muted);
+  }
+}
+
+/* client chip + hover tooltip */
+.client-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.2rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #0e0e0e;
+  color: var(--text);
+  font: inherit;
+  cursor: default;
+
+  &__initials {
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: linear-gradient(145deg, var(--neon-dark), #0a6a0a);
+    color: #eaffea;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  &__code {
+    font-family: "Bruno Ace SC", sans-serif;
+    font-size: 0.75rem;
+  }
+  &__tip {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    padding: 0.35rem 0.6rem;
+    border-radius: 8px;
+    background: #161616;
+    border: 1px solid var(--line-strong);
+    color: #fff;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition: opacity 0.15s, transform 0.15s;
+    z-index: 5;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  }
+  &:hover &__tip,
+  &:focus-visible &__tip {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  &--missing {
+    color: var(--muted);
+    padding: 0.2rem 0.6rem;
+  }
+}
+
+/* contact details block */
+.client-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+
+  dt {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 0.15rem;
+  }
+  dd {
+    margin: 0;
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
+  &__wide {
+    grid-column: 1 / -1;
+  }
+}
+.details-grid {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  .client-details {
+    flex: 1 1 420px;
+  }
+}
+.details-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+/* generic form grid (ledger entry, client) */
+.entry-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.9rem 1rem;
+
+  label,
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    > span {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+  }
+  &__wide {
+    grid-column: 1 / -1;
+  }
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+  .seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    button {
+      font: inherit;
+      font-size: 0.8rem;
+      color: #ddd;
+      background: #0e0e0e;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.45rem 0.7rem;
+      cursor: pointer;
+      &.on {
+        color: #000;
+        background: linear-gradient(145deg, var(--neon), #00a300);
+        border-color: transparent;
+        font-weight: 800;
+      }
+      &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    }
+  }
+  .with-quick {
+    display: flex;
+    gap: 0.35rem;
+    input {
+      flex: 1;
+    }
+    button {
+      font: inherit;
+      font-size: 0.75rem;
+      color: var(--neon);
+      background: #0e0e0e;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0 0.6rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* ---------- login ---------- */
+.admin-login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 20%, rgba(57, 255, 20, 0.08), transparent 55%), #050505;
+  padding: 1rem;
+
+  &__card {
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+    background: var(--card, #0b0b0b);
+    border: 1px solid rgba(225, 225, 225, 0.12);
+    border-radius: 20px;
+    padding: 2.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    align-items: center;
+    color: #f2f2f2;
+    font-family: "Nunito Sans", sans-serif;
+
+    .admin-logo {
+      font-size: 1.6rem;
+      background: -webkit-linear-gradient(var(--main-special-1), var(--sub-special-1));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+  }
+  &__sub {
+    margin: -0.5rem 0 0.5rem;
+    color: #9a9a9a;
+    font-family: "Bruno Ace SC", sans-serif;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+  }
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
+  .admin-header {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem;
+
+    &__user {
+      margin-left: auto;
+      .admin-header__name {
+        display: none;
+      }
+    }
+  }
+  .admin-tabs {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+    a {
+      padding: 0.45rem 0.75rem;
+      font-size: 0.75rem;
+    }
+  }
+  .admin-main {
+    padding: 1rem 1rem 3rem;
+  }
+  .admin h2 {
+    font-size: 1.4rem;
+  }
+}

@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Owner = the Google account(s) allowed into /admin. Keep in sync with VITE_ADMIN_EMAILS.
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['wojtek@example.com'];
+    }
+
+    // Public booking form: anyone may CREATE a request (shape-checked), nobody may read or
+    // delete it from the browser. The panel may update review/clientId only.
+    match /meetings/{id} {
+      allow create: if request.resource.data.keys().hasAll(['info', 'where', 'slots', 'createdAt'])
+        && request.resource.data.slots is list
+        && request.resource.data.slots.size() >= 1
+        && request.resource.data.slots.size() <= 10
+        && request.resource.data.info.fullName is string
+        && request.resource.data.info.email is string;
+      allow read: if isOwner();
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review', 'clientId']);
+      allow delete: if false;
+    }
+
+    // Public contact form: create only.
+    match /contact/{id} {
+      allow create: if request.resource.data.keys().hasAll(['createdAt']);
+      allow read, update, delete: if isOwner();
+    }
+
+    // Owner-only data.
+    match /clients/{id} {
+      allow read, write: if isOwner();
+    }
+    match /ledger/{id} {
+      allow read, write: if isOwner();
+    }
+  }
+}

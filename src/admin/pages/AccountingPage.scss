@@ -1,0 +1,217 @@
+.summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+
+  .tile {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+
+    &__label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+    &__value {
+      font-family: "Bruno Ace SC", sans-serif;
+      font-size: 1rem;
+      color: #fff;
+      white-space: nowrap;
+    }
+    &--neg {
+      border-color: rgba(255, 92, 92, 0.3);
+    }
+    &--pos {
+      border-color: rgba(57, 255, 20, 0.3);
+    }
+  }
+}
+
+.ledger-table-wrap {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: clip; // rounded corners without becoming a scroll container
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+
+  th,
+  td {
+    padding: 0.7rem 0.9rem;
+    text-align: left;
+    vertical-align: middle;
+  }
+  thead th {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    background: #080808;
+    white-space: nowrap;
+  }
+  tbody tr.ledger-row {
+    border-top: 1px solid rgba(225, 225, 225, 0.06);
+    transition: background 0.15s;
+    &:hover,
+    &.is-open {
+      background: rgba(57, 255, 20, 0.035);
+    }
+  }
+  .date {
+    display: block;
+    white-space: nowrap;
+  }
+  .weekday {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: capitalize;
+  }
+  .pay {
+    display: inline-flex;
+    flex-direction: column;
+    line-height: 1.2;
+    small {
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    &--blik small {
+      color: #7fd0ff;
+    }
+    &--cash small {
+      color: #c7ff9a;
+    }
+    &--transfer small {
+      color: #e0b3ff;
+    }
+  }
+
+  .info-cell {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .info-btn {
+    position: relative;
+    font: inherit;
+    font-size: 1.1rem;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    width: 2.2rem;
+    height: 2.2rem;
+    cursor: pointer;
+    transition: all 0.15s;
+
+    &.has-note {
+      color: var(--neon);
+    }
+    &:hover,
+    &[aria-expanded="true"] {
+      border-color: var(--line-strong);
+      color: #fff;
+      background: rgba(57, 255, 20, 0.08);
+    }
+    /* quick preview of the note on hover; full details on click */
+    &__preview {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 6px);
+      max-width: 260px;
+      padding: 0.4rem 0.6rem;
+      border-radius: 8px;
+      background: #161616;
+      border: 1px solid var(--line-strong);
+      color: #fff;
+      font-size: 0.78rem;
+      white-space: normal;
+      text-align: left;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity 0.15s, transform 0.15s;
+      z-index: 5;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+    }
+    &:hover &__preview {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .ledger-row__details > td {
+    background: #080808;
+    border-top: 1px dashed var(--line);
+    padding: 1rem 1.25rem 1.25rem;
+  }
+}
+
+/* phones: table rows become cards */
+@media (max-width: 760px) {
+  .ledger-table {
+    display: block;
+    thead {
+      display: none;
+    }
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+    tbody tr.ledger-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem 0.75rem;
+      padding: 0.75rem 0.9rem;
+      border-top: 1px solid rgba(225, 225, 225, 0.08);
+
+      td {
+        padding: 0;
+        &::before {
+          content: attr(data-label);
+          display: block;
+          font-size: 0.6rem;
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+          color: var(--muted);
+          margin-bottom: 0.1rem;
+        }
+        &.num {
+          text-align: left;
+        }
+      }
+      .info-cell {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        width: auto; // desktop sets 1%, which pushed the button outside the row
+        &::before {
+          display: none;
+        }
+      }
+      td[data-label="Data"] {
+        grid-column: 1;
+        grid-row: 1;
+      }
+    }
+    .ledger-row__details > td {
+      padding: 0.9rem;
+    }
+    .info-btn__preview {
+      display: none;
+    }
+  }
+}

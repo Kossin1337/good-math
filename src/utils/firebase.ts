@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
+import { getAuth, type Auth } from "firebase/auth";
 
 
 //TODO: move these values to .env in a moment
@@ -22,11 +23,14 @@ const firebaseConfig = {
 //   appId: process.env.VITE_FIREBASE_APP_ID as string,
 // };
 
-// TEMP: debug – check they’re not undefined
-console.log("firebaseConfig", firebaseConfig);
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
 // Firestore instance
 export const db = getFirestore(app);
+
+// Auth (Google sign-in for the owner panel). Created lazily: getAuth() throws when the
+// API key is missing, and the panel's demo mode must still work without Firebase config.
+let authInstance: Auth | null = null;
+export const getFirebaseAuth = (): Auth => (authInstance ??= getAuth(app));
