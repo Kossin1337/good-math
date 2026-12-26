@@ -3,6 +3,7 @@ import ContactForm from "./ContactForm";
 import "./Contact.scss";
 import { sectionHeader } from "../../animations/motionPresets";
 import { motion } from "framer-motion";
+import { track } from "../../analytics/tracker";
 
 const Contact = () => {
   return (
@@ -24,6 +25,7 @@ const Contact = () => {
           viewport={{ once: true, amount: 0.25 }}
           className="phone-box"
           href="tel:+48601359229"
+          onClick={() => track("phone_click")}
           aria-label="Zadzwoń"
         >
           <PhoneIcon />

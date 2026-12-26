@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../../utils/firebase"; // adjust path if needed
+import { track } from "../../analytics/tracker";
 
 import "./ContactForm.scss";
 
@@ -97,6 +98,7 @@ const ContactForm = () => {
         createdAt: serverTimestamp(),
       });
 
+      track("contact_sent");
       setAlertMessage("Formularz został wysłany pomyślnie!");
       clearForm();
     } catch (error) {

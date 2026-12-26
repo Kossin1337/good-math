@@ -1,13 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { Booking, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview } from "./types";
+import type { Booking, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview, Visit } from "./types";
 
 export type Unsubscribe = () => void;
+
+export interface VisitsResult {
+  rows: Visit[];
+  /** True when the read limit was hit and older visits are missing. */
+  truncated: boolean;
+}
 
 export interface AdminRepository {
   readonly kind: "demo" | "firestore";
   subscribeBookings(cb: (rows: Booking[]) => void): Unsubscribe;
   subscribeClients(cb: (rows: Client[]) => void): Unsubscribe;
   subscribeLedger(cb: (rows: LedgerEntry[]) => void): Unsubscribe;
+
+  /** Visits since the start of `from` (YYYY-MM-DD). Fetched once, not live, to keep Firestore reads low. */
+  fetchVisits(from: string): Promise<VisitsResult>;
 
   reviewSlot(bookingId: string, slotId: string, review: SlotReview): Promise<void>;
   linkBookingClient(bookingId: string, clientId: string): Promise<void>;
@@ -57,3 +66,29 @@ export const useLedger = () => {
   const sub = useCallback((cb: (rows: LedgerEntry[]) => void) => repo.subscribeLedger(cb), [repo]);
   return useSubscription<LedgerEntry>(sub);
 };
+
+/** Keeps the previous rows on screen while a wider range loads. */
+export function useVisits(from: string) {
+  const repo = useRepository();
+  const [state, setState] = useState<VisitsResult & { loading: boolean; error: boolean }>({
+    rows: [],
+    truncated: false,
+    loading: true,
+    error: false,
+  });
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, loading: true, error: false }));
+    repo.fetchVisits(from).then(
+      (r) => live && setState({ ...r, loading: false, error: false }),
+      (err) => {
+        console.error("visits", err);
+        if (live) setState((s) => ({ ...s, loading: false, error: true }));
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [repo, from]);
+  return state;
+}

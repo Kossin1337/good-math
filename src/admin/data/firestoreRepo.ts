@@ -4,19 +4,26 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  Timestamp,
   updateDoc,
+  where,
   type DocumentData,
   type Firestore,
   type QueryDocumentSnapshot,
-  type Timestamp,
 } from "firebase/firestore";
-import type { AdminRepository } from "./repository";
-import type { Booking, BookingSlot, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview } from "./types";
+import type { AdminRepository, VisitsResult } from "./repository";
+import type { Booking, BookingSlot, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview, Visit } from "./types";
 import { nextClientCode } from "./ledgerMath";
+import { addDays } from "./dates";
+
+/** Upper bound on documents read per dashboard load (the free tier allows 50 000 reads a day). */
+const VISITS_LIMIT = 10_000;
+const VISITS_CACHE_MS = 5 * 60_000;
 
 /**
  * Collections:
@@ -24,6 +31,7 @@ import { nextClientCode } from "./ledgerMath";
  *                `review` map keyed by slot id and a `clientId`, never rewriting `slots`.
  *  - clients   : owner-managed client cards.
  *  - ledger    : owner-managed accounting entries.
+ *  - visits    : anonymous page visits written by src/analytics/tracker.ts.
  */
 const toISO = (v: unknown): string => {
   const ts = v as Timestamp | undefined;
@@ -40,7 +48,7 @@ const parseStartTime = (startTime: string): { date: string; start: string } => {
 
 function mapBooking(d: QueryDocumentSnapshot<DocumentData>): Booking {
   const data = d.data();
-  const review = (data.review ?? {}) as Record<string, SlotReview>;
+  const review = (data.review ?? {}) as Record<string, SlotReview & { decidedAt?: unknown }>;
   const slots: BookingSlot[] = ((data.slots ?? []) as DocumentData[]).map((s, i) => {
     const { date, start } = parseStartTime(String(s.startTime ?? ""));
     const id = String(s.id ?? `${date}T${start}-${i}`);
@@ -52,6 +60,7 @@ function mapBooking(d: QueryDocumentSnapshot<DocumentData>): Booking {
       durationMinutes: Number(s.durationMinutes ?? 60),
       status: r?.status ?? "requested",
       proposed: r?.proposed ?? null,
+      decidedAt: r?.decidedAt ? toISO(r.decidedAt) : null,
     };
   });
   const info = (data.info ?? {}) as DocumentData;
@@ -104,6 +113,19 @@ const mapLedger = (d: QueryDocumentSnapshot<DocumentData>): LedgerEntry => {
   };
 };
 
+const mapVisit = (d: QueryDocumentSnapshot<DocumentData>): Visit => {
+  const x = d.data();
+  return {
+    id: d.id,
+    startedAt: toISO(x.startedAt),
+    device: x.device ?? "desktop",
+    source: String(x.source ?? "direct"),
+    sections: x.sections ?? [],
+    events: x.events ?? [],
+    seconds: Number(x.seconds ?? 0),
+  };
+};
+
 export class FirestoreRepository implements AdminRepository {
   readonly kind = "firestore" as const;
   private db: Firestore;
@@ -122,6 +144,23 @@ export class FirestoreRepository implements AdminRepository {
   subscribeLedger(cb: (rows: LedgerEntry[]) => void) {
     const q = query(collection(this.db, "ledger"), orderBy("date"));
     return onSnapshot(q, (snap) => cb(snap.docs.map(mapLedger)), (err) => console.error("ledger", err));
+  }
+
+  private visitsCache: (VisitsResult & { from: string; at: number }) | null = null;
+
+  async fetchVisits(from: string): Promise<VisitsResult> {
+    const c = this.visitsCache;
+    if (c && c.from <= from && Date.now() - c.at < VISITS_CACHE_MS) {
+      // rows are newest first; a cut-off list can still be complete for a shorter range
+      return { rows: c.rows, truncated: c.truncated && (c.rows[c.rows.length - 1]?.startedAt ?? "") >= from };
+    }
+    // one day of margin: `from` is a Warsaw date, the query compares instants
+    const since = Timestamp.fromDate(new Date(`${addDays(from, -1)}T00:00:00Z`));
+    const snap = await getDocs(
+      query(collection(this.db, "visits"), where("startedAt", ">=", since), orderBy("startedAt", "desc"), limit(VISITS_LIMIT))
+    );
+    this.visitsCache = { from, at: Date.now(), rows: snap.docs.map(mapVisit), truncated: snap.size === VISITS_LIMIT };
+    return this.visitsCache;
   }
 
   async reviewSlot(bookingId: string, slotId: string, review: SlotReview) {

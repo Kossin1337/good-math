@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { getAuth, type Auth } from "firebase/auth";
 
 
@@ -29,6 +29,13 @@ const app = initializeApp(firebaseConfig);
 
 // Firestore instance
 export const db = getFirestore(app);
+
+// Local testing against the Firestore emulator, e.g. VITE_FIRESTORE_EMULATOR=127.0.0.1:8080
+const emulator = import.meta.env.DEV ? (import.meta.env.VITE_FIRESTORE_EMULATOR as string | undefined) : undefined;
+if (emulator) {
+  const [host, port] = emulator.split(":");
+  connectFirestoreEmulator(db, host, Number(port));
+}
 
 // Auth (Google sign-in for the owner panel). Created lazily: getAuth() throws when the
 // API key is missing, and the panel's demo mode must still work without Firebase config.

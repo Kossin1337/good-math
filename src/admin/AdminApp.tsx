@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { useEffect, useMemo, useRef } from "react";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAuthProvider, useAdminAuth } from "./auth/AdminAuthProvider";
 import LoginScreen from "./auth/LoginScreen";
 import { useNewBookingAlerts } from "./components/useNewBookingAlerts";
@@ -11,6 +11,8 @@ import { db } from "../utils/firebase";
 import AccountingPage from "./pages/AccountingPage";
 import BookingsPage from "./pages/BookingsPage";
 import ClientsPage from "./pages/ClientsPage";
+import DashboardPage from "./pages/DashboardPage";
+import StatsPage from "./pages/StatsPage";
 import "./AdminApp.scss";
 
 const Shell = () => {
@@ -18,6 +20,17 @@ const Shell = () => {
   const repo = useRepository();
   const { rows: bookings, loading } = useBookings();
   const { pending, permission, requestPermission } = useNewBookingAlerts(bookings, loading);
+
+  // on phones the tabs scroll sideways: keep the current one in view
+  const tabs = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const nav = tabs.current;
+    const active = nav?.querySelector<HTMLElement>(".active");
+    if (!nav || !active) return;
+    const offset = active.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    nav.scrollLeft += offset - (nav.clientWidth - active.offsetWidth) / 2;
+  }, [pathname, state.status, pending]); // the pending badge changes the width
 
   if (state.status !== "ok") return <LoginScreen />;
 
@@ -33,19 +46,21 @@ const Shell = () => {
             <button
               className="demo-badge"
               title="Dane przykładowe. Kliknij, aby przywrócić stan początkowy."
-              onClick={() => repo.kind === "demo" && (repo as DemoRepository).reset()}
+              onClick={() => repo instanceof DemoRepository && repo.reset()}
             >
               DEMO
             </button>
           )}
         </div>
 
-        <nav className="admin-tabs" aria-label="Sekcje panelu">
+        <nav ref={tabs} className="admin-tabs" aria-label="Sekcje panelu">
+          <NavLink to="/admin/pulpit">Pulpit</NavLink>
           <NavLink to="/admin/zgloszenia">
             Zgłoszenia {pending > 0 && <span className="badge">{pending}</span>}
           </NavLink>
           <NavLink to="/admin/klienci">Klienci</NavLink>
           <NavLink to="/admin/rozliczenia">Rozliczenia</NavLink>
+          <NavLink to="/admin/statystyki">Statystyki</NavLink>
         </nav>
 
         <div className="admin-header__user">
@@ -68,11 +83,13 @@ const Shell = () => {
 
       <main className="admin-main">
         <Routes>
-          <Route index element={<Navigate to="zgloszenia" replace />} />
+          <Route index element={<Navigate to="pulpit" replace />} />
+          <Route path="pulpit" element={<DashboardPage />} />
           <Route path="zgloszenia" element={<BookingsPage />} />
           <Route path="klienci" element={<ClientsPage />} />
           <Route path="rozliczenia" element={<AccountingPage />} />
-          <Route path="*" element={<Navigate to="zgloszenia" replace />} />
+          <Route path="statystyki/:view?" element={<StatsPage />} />
+          <Route path="*" element={<Navigate to="/admin/pulpit" replace />} />
         </Routes>
       </main>
     </div>

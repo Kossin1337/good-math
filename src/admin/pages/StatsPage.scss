@@ -1,0 +1,75 @@
+.stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+.admin .stats-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0b0b0b;
+
+  a,
+  button {
+    font: inherit;
+    font-size: 0.85rem;
+    color: #cfcfcf;
+    background: transparent;
+    border: none;
+    border-radius: 9px;
+    padding: 0.4rem 0.8rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover {
+      color: #fff;
+    }
+    &.active,
+    &[aria-pressed="true"] {
+      color: var(--neon);
+      background: rgba(57, 255, 20, 0.1);
+    }
+  }
+}
+.is-loading {
+  opacity: 0.55;
+}
+.admin .stats-note {
+  font-size: 0.85rem;
+  margin: 0 0 0.8rem;
+}
+.admin .stats-foot {
+  margin-top: 1.25rem;
+  max-width: 75ch;
+  font-size: 0.8rem;
+}
+.link-builder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  input {
+    flex: 1 1 180px;
+  }
+  code {
+    flex-basis: 100%;
+    font-size: 0.8rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin .stats-switch {
+    width: 100%;
+    a,
+    button {
+      flex: 1;
+      text-align: center;
+      padding: 0.45rem 0.3rem;
+      font-size: 0.8rem;
+    }
+  }
+}

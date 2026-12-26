@@ -1,4 +1,11 @@
 .calendar-form {
+  .error {
+    margin: 0;
+    font-family: "Nunito Sans", sans-serif;
+    font-size: 0.875rem;
+    color: #ff5c5c;
+  }
+
   display: flex;
   flex-direction: column;
   gap: 0.75rem;

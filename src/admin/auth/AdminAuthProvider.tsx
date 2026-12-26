@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import { OWNER_DEVICE_KEY } from "../../analytics/tracker";
 import { getFirebaseAuth } from "../../utils/firebase";
 import { adminEmails, isDemoMode } from "../data/mode";
 
@@ -35,6 +36,11 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return onAuthStateChanged(getFirebaseAuth(), (user) => {
       if (!user) return setState({ status: "signed-out" });
       if (!allowed(user)) return setState({ status: "forbidden", email: user.email ?? "" });
+      try {
+        localStorage.setItem(OWNER_DEVICE_KEY, "1"); // the visit counter skips this device
+      } catch {
+        /* storage blocked */
+      }
       setState({ status: "ok", email: user.email ?? "", name: user.displayName ?? "", photo: user.photoURL, demo: false });
     });
   }, [demo]);

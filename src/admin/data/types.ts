@@ -1,3 +1,5 @@
+import type { Device, Section, SiteEvent } from "../../analytics/classify";
+
 /** Shared types for the owner panel. Dates are "YYYY-MM-DD", times "HH:MM" (Europe/Warsaw). */
 
 export type SlotStatus = "requested" | "approved" | "rejected" | "proposed";
@@ -9,6 +11,18 @@ export interface BookingSlot {
   durationMinutes: number;
   status: SlotStatus;
   proposed?: { date: string; start: string } | null;
+  decidedAt?: string | null; // ISO, when the owner last acted on the slot
+}
+
+/** One anonymous page visit, written by src/analytics/tracker.ts. */
+export interface Visit {
+  id: string;
+  startedAt: string; // ISO
+  device: Device;
+  source: string;
+  sections: Section[];
+  events: SiteEvent[];
+  seconds: number;
 }
 
 export interface Booking {

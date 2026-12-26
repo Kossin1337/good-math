@@ -1,8 +1,9 @@
-import type { AdminRepository, Unsubscribe } from "./repository";
+import type { AdminRepository, Unsubscribe, VisitsResult } from "./repository";
 import type { Booking, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview } from "./types";
+import { demoVisits } from "./demoVisits";
 import { nextClientCode } from "./ledgerMath";
 
-const KEY = "goodmath-admin-demo-v1";
+const KEY = "goodmath-admin-demo-v2";
 
 interface Store {
   bookings: Booking[];
@@ -36,6 +37,14 @@ function seed(): Store {
       id: "c4", code: "K-004", fullName: "Zuzanna Baran", phone: "+48 501 222 333", email: "zuzanna.b@example.com",
       address: "online", school: "Szkola Podstawowa", classSemester: "8", notes: "Egzamin ósmoklasisty. Kontakt przez mamę: Anna Baran.", createdAt: isoAgo(24 * 12),
     },
+    {
+      id: "c5", code: "K-005", fullName: "Jerzy Grabowski", phone: "+48 690 555 444", email: "jerzy.g@example.com",
+      address: "online", school: "Liceum", classSemester: "4", notes: "Matura podstawowa.", createdAt: isoAgo(24 * 360),
+    },
+    {
+      id: "c6", code: "K-006", fullName: "Michał Zieliński", phone: "+48 602 303 404", email: "michal.z@example.com",
+      address: "ul. Chodecka 1 (na miejscu)", school: "Liceum", classSemester: "4", notes: "Matura zdana, współpraca zakończona.", createdAt: isoAgo(24 * 335),
+    },
   ];
 
   const L = (d: number, clientId: string, start: string, mins: number, price: number, paid: number, method: LedgerEntry["method"], note = ""): LedgerEntry => {
@@ -60,6 +69,24 @@ function seed(): Store {
     L(-2, "c4", "16:00", 60, 120, 0, "none"),
   ];
 
+  // A year of settled lessons, so statistics have history. All paid in full: balances stay as above.
+  const history: [string, string, number, number, number, number][] = [
+    // client, start, minutes, price, first and last day (relative to today)
+    ["c1", "17:00", 90, 180, -210, -35],
+    ["c2", "19:00", 60, 120, -166, -33],
+    ["c3", "15:00", 60, 140, -101, -31],
+    ["c5", "18:00", 60, 120, -355, -44],
+    ["c6", "16:00", 120, 240, -330, -190],
+  ];
+  const methods: LedgerEntry["method"][] = ["blik", "cash", "blik", "transfer"];
+  for (const [clientId, start, mins, price, first, last] of history) {
+    let i = 0;
+    for (let d = first; d <= last; d += 7, i++) {
+      if (i % 9 === 5) continue; // cancelled now and then
+      ledger.push(L(d, clientId, start, mins, price, price, methods[i % methods.length]));
+    }
+  }
+
   const bookings: Booking[] = [
     {
       id: "b1", createdAt: isoAgo(1),
@@ -83,19 +110,36 @@ function seed(): Store {
       contact: { fullName: "Jerzy Grabowski", email: "jerzy.g@example.com", phone: "+48 690 555 444" },
       school: "Liceum", classSemester: "4", where: "online", additionalInfo: "Matura podstawowa, powtórka całości.",
       slots: [
-        { id: "s4", date: daysFromNow(1), start: "13:00", durationMinutes: 120, status: "approved" },
-        { id: "s5", date: daysFromNow(4), start: "13:00", durationMinutes: 120, status: "proposed", proposed: { date: daysFromNow(5), start: "15:00" } },
+        { id: "s4", date: daysFromNow(1), start: "13:00", durationMinutes: 120, status: "approved", decidedAt: isoAgo(26) },
+        { id: "s5", date: daysFromNow(4), start: "13:00", durationMinutes: 120, status: "proposed", proposed: { date: daysFromNow(5), start: "15:00" }, decidedAt: isoAgo(26) },
       ],
-      clientId: null,
+      clientId: "c5",
     },
     {
       id: "b4", createdAt: isoAgo(72),
       contact: { fullName: "Oliwia Nowak", email: "oliwia.n@example.com", phone: "+48 511 777 888" },
       school: "Technikum", classSemester: "2", where: "online", additionalInfo: null,
-      slots: [{ id: "s6", date: daysFromNow(-1), start: "20:00", durationMinutes: 60, status: "rejected" }],
+      slots: [{ id: "s6", date: daysFromNow(-1), start: "20:00", durationMinutes: 60, status: "rejected", decidedAt: isoAgo(65) }],
       clientId: null,
     },
   ];
+
+  const schools = ["Liceum", "Liceum", "Szkola Podstawowa", "Technikum", "Liceum", "Studia I"];
+  for (let i = 0; i < 40; i++) {
+    const daysAgo = 6 + Math.round(i * 4 + i * i * 0.12);
+    const asked = daysAgo * 24 + (i % 5);
+    const approved = i % 5 !== 3;
+    bookings.push({
+      id: `h${i}`, createdAt: isoAgo(asked),
+      contact: { fullName: `Przykład ${i + 1}`, email: `przyklad${i + 1}@example.com`, phone: "" },
+      school: schools[i % schools.length], classSemester: String((i % 4) + 1), where: i % 3 === 0 ? "onsite" : "online", additionalInfo: null,
+      slots: [{
+        id: `hs${i}`, date: daysFromNow(-daysAgo + 2 + (i % 5)), start: `${15 + (i % 5)}:00`, durationMinutes: 60,
+        status: approved ? "approved" : "rejected", decidedAt: isoAgo(asked - 1 - (i % 7) * 2),
+      }],
+      clientId: null,
+    });
+  }
 
   return { bookings, clients, ledger };
 }
@@ -152,10 +196,14 @@ export class DemoRepository implements AdminRepository {
     return this.sub(() => this.store.ledger, cb);
   }
 
+  async fetchVisits(from: string): Promise<VisitsResult> {
+    return { rows: demoVisits(from), truncated: false };
+  }
+
   async reviewSlot(bookingId: string, slotId: string, review: SlotReview) {
     const b = this.store.bookings.find((x) => x.id === bookingId);
     if (!b) return;
-    b.slots = b.slots.map((s) => (s.id === slotId ? { ...s, ...review } : s));
+    b.slots = b.slots.map((s) => (s.id === slotId ? { ...s, ...review, decidedAt: new Date().toISOString() } : s));
     this.emit();
   }
   async linkBookingClient(bookingId: string, clientId: string) {

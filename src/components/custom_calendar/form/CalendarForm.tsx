@@ -5,6 +5,7 @@ import { useForm, Controller } from "react-hook-form";
 
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../utils/firebase";
+import { track } from "../../../analytics/tracker";
 
 import "./CalendarForm.scss";
 
@@ -16,9 +17,9 @@ const ContactSchema = z.object({
   phone: z
     .string()
     .refine((val) => !val || /^[0-9+\s()-]+$/.test(val), "Nieprawidłowy numer telefonu"),
-  school: z.enum(schoolOptions),
+  school: z.enum(schoolOptions, { error: "Wybierz szkołę" }),
   classSemester: z.string().min(1, "Wybierz klasę lub semestr"),
-  where: z.enum(["online", "onsite"]),
+  where: z.enum(["online", "onsite"], { error: "Wybierz: online czy na miejscu" }),
   additionalInfo: z.string().max(1000, "Maksymalnie 1000 znaków").optional(),
 });
 
@@ -26,7 +27,8 @@ type ContactFormData = z.infer<typeof ContactSchema>;
 
 interface ICalendarForm {
   selectedSlots: MeetingSlot[];
-  setStep: React.Dispatch<React.SetStateAction<1 | 2>>;
+  setStep: (step: 1 | 2) => void;
+  onSent: () => void;
 }
 
 type MeetingSlot = {
@@ -38,20 +40,22 @@ type MeetingSlot = {
   durationMinutes: number; // 60|90|120...
 };
 
-const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
+const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep, onSent }) => {
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
   const {
     register,
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<ContactFormData>({
     resolver: zodResolver(ContactSchema),
+    // without a default the untouched phone field is undefined and blocks the form
+    defaultValues: { phone: "+48 " },
   });
 
   useEffect(() => {
     if (!alertMessage) return;
-    const id = setTimeout(() => setAlertMessage(null), 3000); // hide after 4s
+    const id = setTimeout(() => setAlertMessage(null), 6000);
     return () => clearTimeout(id);
   }, [alertMessage]);
 
@@ -71,7 +75,8 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
         info: {
           fullName: data.fullName,
           email: data.email,
-          phone: data.phone,
+          // only the country code = no number given
+          phone: data.phone.replace(/\D/g, "").length > 2 ? data.phone : "",
           school: data.school,
           classSemester: data.classSemester,
           additionalInfo: data.additionalInfo ?? null,
@@ -89,11 +94,11 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
         createdAt: serverTimestamp(),
       });
 
-      setAlertMessage("Zgłoszenie wysłane ✅");
-      // e.g. go back to first step or success step
-      setStep(1);
+      track("booking_sent");
+      onSent();
     } catch (error) {
       console.error("❌ Error saving meeting request:", error);
+      track("booking_error");
       setAlertMessage("Wystąpił błąd podczas wysyłania zgłoszenia. Spróbuj ponownie później.");
     }
   };
@@ -162,8 +167,7 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
           />
         )}
       />
-      {/* <input {...register("phone")} placeholder="Telefon (opcjonalnie)" />
-      {errors.phone && <p className="error">{errors.phone.message}</p>} */}
+      {errors.phone && <p className="error">{errors.phone.message}</p>}
 
       <select {...register("school")}>
         <option value="">Wybierz szkołę</option>
@@ -173,6 +177,7 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
           </option>
         ))}
       </select>
+      {errors.school && <p className="error">{errors.school.message}</p>}
 
       <input
         {...register("classSemester")}
@@ -193,14 +198,23 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep }) => {
           <span>Na miejscu</span>
         </label>
       </div>
+      {errors.where && <p className="error">{errors.where.message}</p>}
 
       <textarea {...register("additionalInfo")} placeholder="Dodatkowe informacje..." rows={4} />
+
+      {alertMessage && (
+        <p className="error" role="alert">
+          {alertMessage}
+        </p>
+      )}
 
       <div className="form-actions">
         <button type="button" onClick={() => setStep(1)}>
           ← Wróć
         </button>
-        <button type="submit">Wyślij</button>
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Wysyłanie…" : "Wyślij"}
+        </button>
       </div>
     </form>
   );

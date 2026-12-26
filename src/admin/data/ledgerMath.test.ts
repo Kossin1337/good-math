@@ -68,6 +68,20 @@ describe("running balance", () => {
   });
 });
 
+describe("filtered summary", () => {
+  it("does not turn a prepaid client into a debtor when only one month is shown", () => {
+    const all = [
+      entry({ date: "2026-01-02", price: 0, paid: 280, method: "transfer" }),
+      entry({ date: "2026-02-02", price: 140, paid: 0 }),
+    ];
+    const february = all.filter((e) => e.date.startsWith("2026-02"));
+    const s = summarize(february, all);
+    expect(s.charged).toBe(140);
+    expect(s.outstanding).toBe(0);
+    expect(s.credit).toBe(140);
+  });
+});
+
 describe("helpers", () => {
   it("time math", () => {
     expect(minutesBetween("12:00", "13:30")).toBe(90);

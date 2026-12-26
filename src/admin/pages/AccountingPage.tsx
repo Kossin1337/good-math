@@ -191,11 +191,13 @@ const AccountingPage = () => {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<EntryDraft | null>(null);
 
-  // "Dodaj rozliczenie" from the bookings tab arrives with a prefilled draft
+  // "Dodaj rozliczenie" from the bookings tab arrives with a prefilled draft,
+  // links on the dashboard with a client to show
   useEffect(() => {
-    const draft = (location.state as { draft?: EntryDraft } | null)?.draft;
-    if (draft) {
-      setAdding(draft);
+    const { draft, clientId } = (location.state ?? {}) as { draft?: EntryDraft; clientId?: string };
+    if (draft || clientId) {
+      if (draft) setAdding(draft);
+      if (clientId) setClientFilter(clientId);
       navigate(location.pathname, { replace: true, state: null });
     }
   }, [location, navigate]);
@@ -214,7 +216,10 @@ const AccountingPage = () => {
       .reverse(); // newest first
   }, [allRows, month, clientFilter, methodFilter, search, clientsById]);
 
-  const summary = useMemo(() => summarize(visible), [visible]);
+  const summary = useMemo(
+    () => summarize(visible, clientFilter === "all" ? ledger : ledger.filter((e) => e.clientId === clientFilter)),
+    [visible, ledger, clientFilter]
+  );
 
   const exportCsv = () => {
     const blob = new Blob(["\uFEFF" + toCsv([...visible].reverse(), clientsById)], { type: "text/csv;charset=utf-8" });
@@ -271,8 +276,8 @@ const AccountingPage = () => {
         <Tile label="Gotówka" value={<Money value={summary.byMethod.cash} />} />
         <Tile label="BLIK" value={<Money value={summary.byMethod.blik} />} />
         <Tile label="Przelew" value={<Money value={summary.byMethod.transfer} />} />
-        <Tile label="Do zapłaty" value={<Money value={-summary.outstanding} signed />} tone="neg" />
-        <Tile label="Nadpłaty" value={<Money value={summary.credit} signed />} tone="pos" />
+        <Tile label="Do zapłaty łącznie" value={<Money value={-summary.outstanding} signed />} tone="neg" />
+        <Tile label="Nadpłaty łącznie" value={<Money value={summary.credit} signed />} tone="pos" />
       </div>
 
       <div className="filters">

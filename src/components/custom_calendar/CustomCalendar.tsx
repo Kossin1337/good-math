@@ -8,6 +8,7 @@ import { pl } from "date-fns/locale";
 import CalendarForm from "./form/CalendarForm";
 // import CustomHourPicker from "./CustomHourPicker";
 import DailyAvailabilityBar from "./DailyAvailabilityBar";
+import { track } from "../../analytics/tracker";
 
 import "react-day-picker/style.css";
 import "./CustomCalendar.scss";
@@ -49,7 +50,7 @@ type UnavailableRange = { start: string; end: string };
 
 const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
   const [unavailableRanges, setUnavailableRanges] = useState<UnavailableRange[]>([]);
-  const [step, setStep] = useState<1 | 2>(1); // step 1 - calendar, step 2 - form
+  const [step, setStep] = useState<1 | 2 | 3>(1); // step 1 - calendar, step 2 - form, step 3 - sent
 
   /* MOST IMPORTANT VARIABLE */
   const [selectedSlots, setSelectedSlots] = useState<MeetingSlot[]>([]); // multiple properties for the future
@@ -198,6 +199,7 @@ const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
     console.log("NEW SLOT: ", newSlot);
 
     setSelectedSlots((prev) => [...prev, newSlot]);
+    track("slot_pick");
     setPendingDay(null);
   };
 
@@ -367,7 +369,10 @@ const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
           <button
             disabled={selectedSlots.length === 0}
             className="next-step-btn"
-            onClick={() => setStep(2)}
+            onClick={() => {
+              track("booking_form");
+              setStep(2);
+            }}
           >
             Dane Kontaktowe →
           </button>
@@ -375,7 +380,20 @@ const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
       )}
 
       {/* STEP 2 - CALENDAR FORM */}
-      {step === 2 && <CalendarForm selectedSlots={selectedSlots} setStep={setStep} />}
+      {step === 2 && (
+        <CalendarForm selectedSlots={selectedSlots} setStep={setStep} onSent={() => setStep(3)} />
+      )}
+
+      {/* STEP 3 - CONFIRMATION */}
+      {step === 3 && (
+        <div className="booking-sent" role="status">
+          <h2>Zgłoszenie wysłane ✅</h2>
+          <p>Wojtek sprawdzi wybrane terminy i odezwie się, żeby je potwierdzić.</p>
+          <button className="next-step-btn" onClick={onClose}>
+            Zamknij
+          </button>
+        </div>
+      )}
 
       {/* Hidden gradient defs used by CSS */}
       <svg width="0" height="0" aria-hidden>

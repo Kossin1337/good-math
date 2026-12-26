@@ -30,6 +30,35 @@ service cloud.firestore {
       allow read, update, delete: if isOwner();
     }
 
+    // Anonymous visit counter (src/analytics/tracker.ts). A visitor may create one document and
+    // then only extend it, for a day at most. The random id is never readable by anyone else.
+    function validVisit(v) {
+      return v.keys().hasOnly(['startedAt', 'device', 'source', 'sections', 'events', 'seconds'])
+        && v.keys().hasAll(['startedAt', 'device', 'source', 'sections', 'events', 'seconds'])
+        && v.device in ['mobile', 'tablet', 'desktop']
+        && v.source is string
+        && v.source.matches('^[a-z0-9.-]{1,40}$')
+        && v.sections is list
+        && v.sections.size() <= 5
+        && v.sections.hasOnly(['home', 'about', 'reviews', 'prices', 'contact'])
+        && v.events is list
+        && v.events.size() <= 8
+        && v.events.hasOnly(['booking_open', 'slot_pick', 'booking_form', 'booking_sent',
+                             'booking_error', 'contact_sent', 'phone_click', 'map_click'])
+        && v.seconds is int
+        && v.seconds >= 0
+        && v.seconds <= 86400;
+    }
+    match /visits/{id} {
+      allow create: if validVisit(request.resource.data)
+        && request.resource.data.startedAt == request.time;
+      allow update: if validVisit(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sections', 'events', 'seconds'])
+        && request.resource.data.seconds >= resource.data.seconds
+        && request.time < resource.data.startedAt + duration.value(1, 'd');
+      allow read, delete: if isOwner();
+    }
+
     // Owner-only data.
     match /clients/{id} {
       allow read, write: if isOwner();

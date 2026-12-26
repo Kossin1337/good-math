@@ -7,6 +7,7 @@ import PhoneIcon from "../../icons/PhoneIcon";
 import "./Main.scss";
 import { motion } from "framer-motion";
 import { rightMainSlide, slightTextAppear, photoAppear } from "../../animations/motionPresets";
+import { track } from "../../analytics/tracker";
 
 // import avatar1 from "../../../public/profil.png";
 // import avatar2 from "../../../public/profilowe.jpg";
@@ -48,7 +49,12 @@ const Main = () => {
           variants={slightTextAppear(2)}
           className="main-item-box-wrapper"
         >
-          <a className="main-item-box phone-box" href="tel:+48601359229" aria-label="Zadzwoń">
+          <a
+            className="main-item-box phone-box"
+            href="tel:+48601359229"
+            aria-label="Zadzwoń"
+            onClick={() => track("phone_click")}
+          >
             <PhoneIcon />
             <h3 className="subsub-heading">+48 601 359 229</h3>
           </a>
@@ -58,6 +64,7 @@ const Main = () => {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Pokaż na mapie"
+            onClick={() => track("map_click")}
           >
             <LocationIcon />
             <h3 className="subsub-heading">ul. Chodecka 1</h3>

@@ -38,7 +38,11 @@ export interface LedgerSummary {
   lessons: number;
 }
 
-export function summarize(entries: LedgerEntry[]): LedgerSummary {
+/**
+ * Totals of `entries`. Debt and credit come from `balanceEntries`, which must hold the clients'
+ * complete history: a month on its own would show a client who prepaid earlier as owing money.
+ */
+export function summarize(entries: LedgerEntry[], balanceEntries: LedgerEntry[] = entries): LedgerSummary {
   const byMethod: Record<PaymentMethod, number> = { cash: 0, blik: 0, transfer: 0, none: 0 };
   let charged = 0;
   let collected = 0;
@@ -51,7 +55,7 @@ export function summarize(entries: LedgerEntry[]): LedgerSummary {
   }
   let outstanding = 0;
   let credit = 0;
-  for (const b of clientBalances(entries).values()) {
+  for (const b of clientBalances(balanceEntries).values()) {
     if (b < 0) outstanding += -b;
     else credit += b;
   }

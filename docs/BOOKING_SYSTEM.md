@@ -240,9 +240,11 @@ Route `/admin` in the same React app (code-split, visitors never download it).
 
 | Tab | What it does |
 |-----|--------------|
+| **Pulpit** | Start page. 28-day tiles (visits, requests, lessons, payments) against the previous 28 days; *Wymaga uwagi* (pending slots, debts, prepayments running out, clients without a lesson for 21+ days); approved lessons for the next 7 days; visits per day; money per month. |
 | **Zgłoszenia** | Live list of requests from Firestore `meetings`. Filter chips *Nowe / Zaakceptowane / Odrzucone / Wszystkie* with counts. Each slot has **Akceptuj**, **Odrzuć**, **Inna godzina** (date + time → status *Zaproponowano*, plus **Kopiuj SMS** which puts a ready Polish message in the clipboard). Accepting a slot links or creates the client card. **+ Rozliczenie** jumps to the ledger with the lesson prefilled. |
 | **Klienci** | Client cards: code, name, lessons count, last lesson, **current balance** (red = owes, green = prepaid). Expand for full contact data, notes, edit form, last entries and a shortcut to add a ledger entry. |
 | **Rozliczenia** | The accounting ledger (below). |
+| **Statystyki** | Website and lesson statistics (3.12). |
 
 **Ledger table** — `DATA · KLIENT · GODZINA · CENA · PŁATNOŚĆ · SALDO · INFO`
 
@@ -256,7 +258,8 @@ Route `/admin` in the same React app (code-split, visitors never download it).
 - *Info* hovers a preview of the note; clicking expands the row with phone
   (tap-to-call), e-mail, address, school, notes, and Edit / Delete.
 - Summary tiles for the current filter: lessons, charged, collected, cash,
-  BLIK, transfer, **Do zapłaty** (sum of negative balances), Nadpłaty.
+  BLIK, transfer. **Do zapłaty łącznie** and **Nadpłaty łącznie** are the clients'
+  balances from their whole history; only the client filter narrows them.
 - Filters: month, client, payment method, free-text search. **Eksport CSV**
   (semicolon-separated, opens in Excel PL).
 - Entry form: client, date, time, duration 1h/1.5h/2h or *tylko wpłata*
@@ -283,10 +286,47 @@ ledger/{id}    { date, clientId, start, end, price, paid, method, note, createdA
 
 Security rules: `firestore.rules` in the repo (deploy with
 `firebase deploy --only firestore:rules`). Visitors can only *create*
-`meetings` / `contact`; everything else is owner-only.
+`meetings` / `contact` / `visits`; everything else is owner-only.
 
 Code: `src/admin/` — `data/` (types, repository interface, Firestore and demo
 implementations, `ledgerMath.ts` with unit tests), `pages/`, `auth/`.
+
+### 3.12 Statistics — **implemented (v2 branch)**
+
+`/admin/statystyki/strona` and `/admin/statystyki/lekcje`. The period (7 days, 28 days,
+12 weeks, 12 months) applies to the whole page and is kept in the address. The first three
+are whole weeks compared with the weeks just before; 12 months is compared with a year
+earlier. The comparison is hidden when history does not cover the earlier period.
+
+| View | Contents |
+|------|----------|
+| **Strona WWW** | Visits, forms sent, conversion, engaged visits, visits over time, booking funnel with its weakest step, sources with conversion, weekday × hour heatmap, sections reached, devices, actions, campaign link builder (`utm_source`). |
+| **Lekcje i finanse** | Payments, lessons and hours, average per hour, active / new / returning clients, revenue per client, acceptance rate, response time, charged vs paid, top clients, teaching hours heatmap, payment methods, who sends requests. |
+
+Definitions
+
+- *Visit* = one page load. *Engaged* = 15 s, or a second section, or any action.
+- *Conversion* = visits that sent the booking or the contact form ÷ visits.
+- *Returning* = clients with a lesson in both periods ÷ clients of the previous period.
+- Dates and hours are Europe/Warsaw.
+
+**Visit counter** (`src/analytics/`) writes one document per page load:
+
+```
+visits/{randomId}  { startedAt, device, source, sections[], events[], seconds }
+```
+
+It stores nothing on the visitor's device and saves no name, IP, user agent or full
+referrer. It skips bots, Do Not Track / Global Privacy Control, `/admin`, and any device
+where the owner has signed in to the panel. The document is created and extended straight from the browser, so
+the rules check its shape, but someone determined could still send fake visits. Firebase App
+Check would raise that bar. Mention the counter in the site's privacy policy.
+
+Cost: about 2 to 5 Firestore writes per visit. The panel reads at most 10 000 visits per
+load and keeps them for 5 minutes.
+
+**Before it works live:** deploy `firestore.rules` with the owner's real e-mail in
+`isOwner()`. Until then visits are refused silently and the page shows an error message.
 
 ## 4. Implementation plan
 
