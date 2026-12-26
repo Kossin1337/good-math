@@ -179,3 +179,21 @@
   padding-top: 0.4rem;
   border-top: 1px dashed var(--line);
 }
+
+.slot__moved {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.slot__conflict {
+  font-size: 0.82rem;
+  color: var(--warn);
+  &--hard {
+    color: var(--danger);
+  }
+}
+// opening the SMS app only makes sense on a phone
+@media not all and (pointer: coarse) {
+  .admin .touch-only {
+    display: none;
+  }
+}

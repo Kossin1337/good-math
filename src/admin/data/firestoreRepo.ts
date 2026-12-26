@@ -12,6 +12,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type Firestore,
   type QueryDocumentSnapshot,
@@ -20,6 +21,7 @@ import type { AdminRepository, VisitsResult } from "./repository";
 import type { Booking, BookingSlot, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview, Visit } from "./types";
 import { nextClientCode } from "./ledgerMath";
 import { addDays } from "./dates";
+import type { TimeHold } from "./slots";
 
 /** Upper bound on documents read per dashboard load (the free tier allows 50 000 reads a day). */
 const VISITS_LIMIT = 10_000;
@@ -31,6 +33,7 @@ const VISITS_CACHE_MS = 5 * 60_000;
  *                `review` map keyed by slot id and a `clientId`, never rewriting `slots`.
  *  - clients   : owner-managed client cards.
  *  - ledger    : owner-managed accounting entries.
+ *  - busy      : blocked times shown (without names) on the public calendar.
  *  - visits    : anonymous page visits written by src/analytics/tracker.ts.
  */
 const toISO = (v: unknown): string => {
@@ -163,10 +166,15 @@ export class FirestoreRepository implements AdminRepository {
     return this.visitsCache;
   }
 
-  async reviewSlot(bookingId: string, slotId: string, review: SlotReview) {
-    await updateDoc(doc(this.db, "meetings", bookingId), {
+  async reviewSlot(bookingId: string, slotId: string, review: SlotReview, hold: TimeHold | null) {
+    const batch = writeBatch(this.db);
+    batch.update(doc(this.db, "meetings", bookingId), {
       [`review.${slotId}`]: { ...review, decidedAt: serverTimestamp() },
     });
+    const busy = doc(this.db, "busy", `${bookingId}_${slotId}`);
+    if (hold) batch.set(busy, hold);
+    else batch.delete(busy);
+    await batch.commit();
   }
   async linkBookingClient(bookingId: string, clientId: string) {
     await updateDoc(doc(this.db, "meetings", bookingId), { clientId });

@@ -8,8 +8,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { formFieldsReview } from "../../animations/motionPresets";
 import { motion } from "framer-motion";
 
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { db } from "../../utils/firebase"; // adjust path if needed
 import { track } from "../../analytics/tracker";
 
 import "./ContactForm.scss";
@@ -74,7 +72,6 @@ const ContactForm = () => {
   const selectedSchool = watch("school");
 
   const clearForm = () => {
-    console.log("clearForm activated");
     reset({
       fullName: "",
       email: "",
@@ -87,7 +84,10 @@ const ContactForm = () => {
 
   const submitData = async (data: ContactFormData) => {
     try {
-      console.log("addDoc activated");
+      const [{ addDoc, collection, serverTimestamp }, { db }] = await Promise.all([
+        import("firebase/firestore"),
+        import("../../utils/firebase"),
+      ]);
       await addDoc(collection(db, "contact"), {
         fullName: data.fullName,
         email: data.email,

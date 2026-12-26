@@ -1,7 +1,7 @@
 .daily-availability-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
-  grid-auto-rows: 24px;
+  grid-auto-rows: 32px;
   gap: 4px;
   width: 100%;
   padding: 0.75rem;
@@ -11,6 +11,9 @@
 
 .grid-slot {
   position: relative;
+  padding: 0;
+  border: none;
+  font-family: inherit;
   background: rgba(255, 255, 255, 0.05);
   border-radius: 6px;
   cursor: pointer;
@@ -20,13 +23,18 @@
   justify-content: center;
 
   .slot-time {
-    font-size: 0.7rem;
-    color: #aaa;
+    font-size: 0.8rem;
+    color: #cfcfcf;
     pointer-events: none;
     user-select: none;
   }
 
-  &.available {
+  &:focus-visible {
+    outline: 2px solid #39ff14;
+    outline-offset: 1px;
+  }
+
+  &.available:not(:disabled) {
     &:hover {
       background: linear-gradient(90deg, rgba(57, 255, 20, 0.25), rgba(0, 150, 0, 0.15));
       box-shadow: 0 0 12px rgba(57, 255, 20, 0.15);
@@ -43,7 +51,14 @@
     cursor: not-allowed;
   }
 
+  // free, but the chosen lesson length does not fit from here
+  &.too-short {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
   &.selected {
+    opacity: 1;
     background: linear-gradient(180deg, #39ff14, #00a300);
     box-shadow: 0 0 16px rgba(57, 255, 20, 0.35), inset 0 -3px 10px rgba(0, 80, 0, 0.4);
     .slot-time {
@@ -51,19 +66,6 @@
       font-weight: 700;
     }
   }
-}
-
-/* Adjust slot height depending on meeting duration */
-.daily-availability-grid[data-duration="60"] .grid-slot {
-  grid-row: span 2;
-}
-
-.daily-availability-grid[data-duration="90"] .grid-slot {
-  grid-row: span 3;
-}
-
-.daily-availability-grid[data-duration="120"] .grid-slot {
-  grid-row: span 4;
 }
 
 @media (max-width: 480px) {

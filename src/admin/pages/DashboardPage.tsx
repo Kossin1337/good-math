@@ -142,12 +142,12 @@ const DashboardPage = () => {
           empty={!loading && !upcoming.length && "Brak zaakceptowanych terminów."}
         >
           <ul className="agenda" data-testid="agenda">
-            {upcoming.map(({ booking, slot }) => (
+            {upcoming.map(({ booking, slot, date, start }) => (
               <li key={booking.id + slot.id}>
                 <span className="agenda__when">
-                  {weekdayShort(slot.date)} {formatDate(slot.date).slice(0, 5)}
+                  {weekdayShort(date)} {formatDate(date).slice(0, 5)}
                   <b>
-                    {slot.start}–{addMinutes(slot.start, slot.durationMinutes)}
+                    {start}–{addMinutes(start, slot.durationMinutes)}
                   </b>
                 </span>
                 <span className="agenda__who">

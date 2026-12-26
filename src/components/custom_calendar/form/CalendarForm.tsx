@@ -6,6 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../utils/firebase";
 import { track } from "../../../analytics/tracker";
+import type { MeetingSlot } from "../../../booking/schedule";
 
 import "./CalendarForm.scss";
 
@@ -25,32 +26,27 @@ const ContactSchema = z.object({
 
 type ContactFormData = z.infer<typeof ContactSchema>;
 
+export type ContactDraft = Partial<ContactFormData>;
+
 interface ICalendarForm {
   selectedSlots: MeetingSlot[];
-  setStep: (step: 1 | 2) => void;
+  initial?: ContactDraft; // what the client typed before going back to the calendar
+  onBack: (draft: ContactDraft) => void;
   onSent: () => void;
 }
 
-type MeetingSlot = {
-  id: string; // unique id
-  dateISO: string; // yyyy-mm-dd (local)
-  weekday: string; // localized weekday (pl-PL)
-  startHour: number; // 9..17
-  startMinute: number; // 0|30
-  durationMinutes: number; // 60|90|120...
-};
-
-const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep, onSent }) => {
+const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, initial, onBack, onSent }) => {
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
   const {
     register,
     control,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<ContactFormData>({
     resolver: zodResolver(ContactSchema),
     // without a default the untouched phone field is undefined and blocks the form
-    defaultValues: { phone: "+48 " },
+    defaultValues: { phone: "+48 ", ...initial },
   });
 
   useEffect(() => {
@@ -60,15 +56,11 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep, onSent 
   }, [alertMessage]);
 
   const submitData = async (data: ContactFormData) => {
-    console.log("Wybrane sloty:", selectedSlots);
-    console.log("Dane kontaktowe:", data);
     if (!selectedSlots.length) {
       setAlertMessage("Wybierz przynajmniej jeden termin przed wysłaniem.");
       return;
     }
 
-    console.log("Wybrane sloty:", selectedSlots);
-    console.log("Dane kontaktowe:", data);
 
     try {
       await addDoc(collection(db, "meetings"), {
@@ -209,7 +201,7 @@ const CalendarForm: React.FC<ICalendarForm> = ({ selectedSlots, setStep, onSent 
       )}
 
       <div className="form-actions">
-        <button type="button" onClick={() => setStep(1)}>
+        <button type="button" onClick={() => onBack(getValues())}>
           ← Wróć
         </button>
         <button type="submit" disabled={isSubmitting}>

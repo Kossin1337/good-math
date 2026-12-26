@@ -1,5 +1,6 @@
 import type { Device, Section, SiteEvent } from "../../analytics/classify";
 import { addDays, addMonths, daysBetween, toWarsaw, weekday } from "./dates";
+import { slotTime } from "./slots";
 import { clientBalances, minutesBetween, round2 } from "./ledgerMath";
 import type { Booking, Client, LedgerEntry, PaymentMethod, Visit } from "./types";
 
@@ -261,8 +262,8 @@ export interface AttentionItem {
 export function upcomingLessons(bookings: Booking[], today: string, days = 7) {
   const range = { from: today, to: addDays(today, days - 1) };
   return bookings
-    .flatMap((b) => b.slots.filter((s) => s.status === "approved" && inRange(s.date, range)).map((slot) => ({ booking: b, slot })))
-    .sort((a, b) => `${a.slot.date}${a.slot.start}`.localeCompare(`${b.slot.date}${b.slot.start}`));
+    .flatMap((b) => b.slots.filter((s) => s.status === "approved" && inRange(slotTime(s).date, range)).map((slot) => ({ booking: b, slot, ...slotTime(slot) })))
+    .sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`));
 }
 
 export function attentionItems(bookings: Booking[], clients: Client[], ledger: LedgerEntry[], today: string, now: Date): AttentionItem[] {
@@ -285,7 +286,7 @@ export function attentionItems(bookings: Booking[], clients: Client[], ledger: L
     if (isLesson(e) && e.date >= (lastLesson.get(e.clientId)?.date ?? "")) lastLesson.set(e.clientId, e);
   }
   const booked = new Set(
-    bookings.filter((b) => b.clientId && b.slots.some((s) => s.date >= today && s.status !== "rejected")).map((b) => b.clientId)
+    bookings.filter((b) => b.clientId && b.slots.some((s) => slotTime(s).date >= today && s.status !== "rejected")).map((b) => b.clientId)
   );
   for (const e of ledger) if (e.date > today) booked.add(e.clientId);
 

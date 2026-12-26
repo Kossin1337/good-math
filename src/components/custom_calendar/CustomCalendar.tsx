@@ -1,251 +1,155 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { DayPicker, type Matcher } from "react-day-picker";
 import { pl } from "date-fns/locale";
 
-// import { generateAvailabilitySlots } from "../../utils/generateAvailabilitySlots";
-// import DailyAvailabilityBar, { BusyRange } from "./DailyAvailabilityBar";
-
-import CalendarForm from "./form/CalendarForm";
-// import CustomHourPicker from "./CustomHourPicker";
+import CalendarForm, { type ContactDraft } from "./form/CalendarForm";
 import DailyAvailabilityBar from "./DailyAvailabilityBar";
 import { track } from "../../analytics/tracker";
+import { fetchAvailability, type DayAvailability } from "../../booking/availability";
+import {
+  DAYS_AHEAD,
+  MAX_SLOTS,
+  WORKING_HOURS,
+  dayCells,
+  lessonAt,
+  makeSlot,
+  slotInterval,
+  sortSlots,
+  toDateISO,
+  type MeetingSlot,
+} from "../../booking/schedule";
 
 import "react-day-picker/style.css";
 import "./CustomCalendar.scss";
-// import { late } from "zod/v3";
 
 interface ICustomCalendar {
   onClose: () => void;
+  /** Tells the modal whether closing now would lose something. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-type WorkingHours = { start: number; end: number };
+const DURATIONS = [
+  { minutes: 60, label: "1H" },
+  { minutes: 90, label: "1.5H" },
+  { minutes: 120, label: "2H" },
+];
 
-// Warsaw weekday index: 0=Sun ... 6=Sat
-const WORKING_HOURS: Record<number, WorkingHours | null> = {
-  0: { start: 10, end: 16 }, // niedziela
-  1: { start: 13, end: 21 }, // pon
-  2: { start: 15, end: 21 }, // wt
-  3: { start: 12, end: 21 }, // śr
-  4: { start: 12, end: 20 }, // czw
-  5: { start: 13, end: 20 }, // pt
-  6: null, // sobota wolne
-};
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-const weekdayIndexInWarsaw = (d: Date): number => {
-  const short = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "Europe/Warsaw" });
-  const map: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return map[short];
-};
+const SlotsTable: React.FC<{ slots: MeetingSlot[]; onRemove?: (id: string) => void }> = ({ slots, onRemove }) => (
+  <table className="slots-table">
+    <thead>
+      <tr>
+        <th>Dzień</th>
+        <th>Data</th>
+        <th>Czas</th>
+        {onRemove && <th aria-label="Akcje"></th>}
+      </tr>
+    </thead>
+    <tbody>
+      {slots.map((s) => {
+        const { start, end } = slotInterval(s);
+        return (
+          <tr key={s.id} className="data-row">
+            <td>{s.weekday}</td>
+            <td>{s.dateISO.slice(8)}.{s.dateISO.slice(5, 7)}</td>
+            <td>
+              {start}–{end}
+            </td>
+            {onRemove && (
+              <td>
+                <button type="button" onClick={() => onRemove(s.id)} className="remove-slot" aria-label={`Usuń ${s.weekday} ${start}`}>
+                  Usuń
+                </button>
+              </td>
+            )}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+);
 
-type MeetingSlot = {
-  id: string; // unique id
-  dateISO: string; // yyyy-mm-dd (local)
-  weekday: string; // localized weekday (pl-PL)
-  startHour: number; // 9..17
-  startMinute: number; // 0|30
-  durationMinutes: number; // 60|90|120...
-};
+const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose, onDirtyChange }) => {
+  const [step, setStep] = useState<1 | 2 | 3>(1); // 1 - calendar, 2 - form, 3 - sent
+  const [selectedSlots, setSelectedSlots] = useState<MeetingSlot[]>([]);
+  const [contact, setContact] = useState<ContactDraft | undefined>(); // kept when going back to the calendar
 
-type UnavailableRange = { start: string; end: string };
+  const [day, setDay] = useState<Date | null>(null);
+  const [start, setStart] = useState<string | null>(null);
+  const [duration, setDuration] = useState(60);
+  const [availability, setAvailability] = useState<(DayAvailability & { dateISO: string }) | null>(null);
 
-const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
-  const [unavailableRanges, setUnavailableRanges] = useState<UnavailableRange[]>([]);
-  const [step, setStep] = useState<1 | 2 | 3>(1); // step 1 - calendar, step 2 - form, step 3 - sent
+  const tomorrow = addDays(new Date(), 1);
+  const maxDay = addDays(tomorrow, DAYS_AHEAD);
+  const dateISO = day ? toDateISO(day) : null;
+  const full = selectedSlots.length >= MAX_SLOTS;
 
-  /* MOST IMPORTANT VARIABLE */
-  const [selectedSlots, setSelectedSlots] = useState<MeetingSlot[]>([]); // multiple properties for the future
-
-  const [pendingDay, setPendingDay] = useState<Date | null>(null); // day waiting for time selection
-
-  const [dayStart, setDayStart] = useState<number>(9); // DAY START
-  const [dayEnd, setDayEnd] = useState<number>(23); // DAY END
-  const [selectedHour, setSelectedHour] = useState<number | undefined>(); // Starting hour | on default 1st avaiable time
-  const [selectedMinute, setSelectedMinute] = useState<number | undefined>(); // Starting hour | calculated based on start
-  const [timeDuration, setTimeDuration] = useState<number>(60); // duration in minutes (1H default)
-
-  /* USABLE VARIABLES */
-
-  /* GET TODAY & in 30-days */
-  // today at midnight (local)
-  const tomorrow = new Date();
-  tomorrow.setHours(0, 0, 0, 0);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  // max allowed day = today + 30
-  const maxDay = new Date(tomorrow);
-  maxDay.setDate(tomorrow.getDate() + 30);
-
-  // useEffect(() => {
-  //   /* Fetch AVAIABILITY DATA for whole calendar - freebusy */
-  // }, [])
-
-  // helper functions BEFORE useEffect
-  // const toDateISO = (d: Date): string => {
-  //   const year = d.getFullYear();
-  //   const month = String(d.getMonth() + 1).padStart(2, "0");
-  //   const day = String(d.getDate()).padStart(2, "0");
-  //   return `${year}-${month}-${day}`;
-  // };
-
-  // const weekdayName = (d: Date): string =>
-  //   d.toLocaleDateString("pl-PL", { weekday: "long", timeZone: "Europe/Warsaw" });
-
-  /* GET FREE BUSY QUERY FROM GOOGLE CALENDAR */
   useEffect(() => {
-    if (!pendingDay) return;
-
-    const dateISO = toDateISO(pendingDay);
-
-    // 1) Set working hours from weekday (Warsaw), NOT from busy ranges
-    const weekdayIdx = weekdayIndexInWarsaw(pendingDay);
-    const hours = WORKING_HOURS[weekdayIdx];
-
-    if (!hours) {
-      // Saturday off
-      setDayStart(9);
-      setDayEnd(9);
-      setUnavailableRanges([]);
-      return;
-    }
-
-    setDayStart(hours.start);
-    setDayEnd(hours.end);
-
-    const fetchFreeBusy = async () => {
-      try {
-        const res = await fetch(`/api/freebusy?date=${dateISO}`);
-        console.log("fetchFreeBusy res:", res);
-        if (!res.ok) throw new Error("Failed to fetch free/busy");
-
-        const busy: Array<{ start: string; end: string }> = await res.json();
-        console.log("BUSY:", busy);
-
-        const fmt = (d: Date) =>
-          d.toLocaleTimeString("pl-PL", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-            timeZone: "Europe/Warsaw",
-          });
-
-        const ranges: UnavailableRange[] = busy.map((b) => ({
-          start: fmt(new Date(b.start)),
-          end: fmt(new Date(b.end)),
-        }));
-
-        setUnavailableRanges(ranges);
-      } catch (err) {
-        console.error("Free/busy fetch error", err);
-        setUnavailableRanges([]);
-      }
+    if (!dateISO) return;
+    let current = true; // ignore a slow answer for a day the client has already left
+    fetchAvailability(dateISO).then((a) => current && setAvailability({ ...a, dateISO }));
+    return () => {
+      current = false;
     };
+  }, [dateISO]);
 
-    void fetchFreeBusy();
-  }, [pendingDay]);
+  useEffect(() => {
+    onDirtyChange?.(selectedSlots.length > 0 && step !== 3);
+  }, [onDirtyChange, selectedSlots.length, step]);
 
-  // Disable all days outside this interval
+  const loaded = availability?.dateISO === dateISO ? availability : null;
+  const cells = useMemo(() => {
+    if (!day) return [];
+    const own = selectedSlots.filter((s) => s.dateISO === toDateISO(day)).map(slotInterval);
+    return dayCells(WORKING_HOURS[day.getDay()], duration, [...(loaded?.busy ?? []), ...own]);
+  }, [day, duration, loaded, selectedSlots]);
+
+  // a start time only counts while it still fits (length changed, busy times arrived)
+  const picked = start && loaded && cells.some((c) => c.start === start && c.canStart) ? lessonAt(start, duration) : null;
+
   const disabledDays: Matcher[] = [
     { before: tomorrow },
     { after: maxDay },
-    { dayOfWeek: [6] }, // Saturday
+    { dayOfWeek: Object.keys(WORKING_HOURS).map(Number).filter((d) => !WORKING_HOURS[d]) },
   ];
 
-  const toDateISO = (d: Date) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+  const pickDay = (d: Date) => {
+    if (dateISO === toDateISO(d)) return;
+    setDay(d);
+    setStart(null);
   };
 
-  const weekdayName = (d: Date) =>
-    d.toLocaleDateString("pl-PL", { weekday: "long", timeZone: "Europe/Warsaw" });
-
-  const handleDayClick = (day: Date) => {
-    // If a pending day exists, block clicking other days (force confirm/cancel)
-    if (pendingDay) {
-      // if user clicks the same pending day, ignore
-      if (pendingDay.toDateString() === day.toDateString()) return;
-
-      // user clicked a new day — update pendingDay and reset hour picker
-      setPendingDay(day);
-      return;
-    }
-
-    // If this day already has a slot selected, remove it (toggle)
-    const existing = selectedSlots.find((s) => s.dateISO === toDateISO(day));
-    if (existing) {
-      setSelectedSlots((prev) => prev.filter((p) => p.id !== existing.id));
-      return;
-    }
-
-    // Start pending flow: require user to pick time
-    setPendingDay(day);
-  };
-
-  // called by CustomHourPicker when user confirms time for pendingDay
-  const handleTimeSelected = (hour: number, minute: number) => {
-    if (!pendingDay) return;
-
-    const newSlot: MeetingSlot = {
-      id: `${toDateISO(pendingDay)}T${hour.toString().padStart(2, "0")}:${minute
-        .toString()
-        .padStart(2, "0")}`,
-      dateISO: toDateISO(pendingDay),
-      weekday: weekdayName(pendingDay),
-      startHour: hour,
-      startMinute: minute,
-      durationMinutes: timeDuration,
-    };
-
-    console.log("NEW SLOT: ", newSlot);
-
-    setSelectedSlots((prev) => [...prev, newSlot]);
+  const addSlot = () => {
+    if (!day || !picked || full) return;
+    setSelectedSlots((prev) => sortSlots([...prev, makeSlot(day, picked.start, duration)]));
     track("slot_pick");
-    setPendingDay(null);
+    setDay(null);
+    setStart(null);
   };
-
-  /* SELECT IT LATER BECAUSE IT CAN BE VALUABLE - with other parameters and check */
-  // const cancelPending = () => setPendingDay(null);
-
-  // const toWarsawTime = (slot: MeetingSlot) => {
-  //   const dt = new Date(
-  //     `${slot.dateISO}T${String(slot.startHour).padStart(2, "0")}:${String(
-  //       slot.startMinute
-  //     ).padStart(2, "0")}:00`
-  //   );
-  //   return dt.toLocaleString("pl-PL", {
-  //     timeZone: "Europe/Warsaw",
-  //     dateStyle: "full",
-  //     timeStyle: "short",
-  //   });
-  // };
 
   return (
     <div className="custom-calendar">
-      <button className="close-x" onClick={onClose}>
+      <button type="button" className="close-x" onClick={onClose} aria-label="Zamknij">
         ✕
       </button>
-      <h1 className="modal-title">Zaplanuj Spotkanie</h1>
+      <h1 className="modal-title" id="booking-title">
+        Zaplanuj Spotkanie
+      </h1>
 
       {step === 1 && (
-        <div className="time-options">
-          <div
-            className={`time-option ${timeDuration === 60 ? "active" : ""}`}
-            onClick={() => setTimeDuration(60)}
-          >
-            1H
-          </div>
-          <div
-            className={`time-option ${timeDuration === 90 ? "active" : ""}`}
-            onClick={() => setTimeDuration(90)}
-          >
-            1.5H
-          </div>
-          <div
-            className={`time-option ${timeDuration === 120 ? "active" : ""}`}
-            onClick={() => setTimeDuration(120)}
-          >
-            2H
-          </div>
+        <div className="time-options" role="group" aria-label="Długość lekcji">
+          {DURATIONS.map((d) => (
+            <button
+              key={d.minutes}
+              type="button"
+              aria-pressed={duration === d.minutes}
+              className={`time-option ${duration === d.minutes ? "active" : ""}`}
+              onClick={() => setDuration(d.minutes)}
+            >
+              {d.label}
+            </button>
+          ))}
         </div>
       )}
 
@@ -255,118 +159,52 @@ const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
             mode="single"
             locale={pl}
             weekStartsOn={1}
-            selected={pendingDay ?? undefined}
+            defaultMonth={tomorrow}
+            startMonth={tomorrow}
+            endMonth={maxDay}
+            selected={day ?? undefined}
+            onSelect={() => {}} // makes `selected` the only source of truth; clicks go through onDayClick
             disabled={disabledDays}
-            onDayClick={handleDayClick}
-            modifiersClassNames={{
-              selected: "my-selected",
-              today: "my-today",
-            }}
+            onDayClick={(d, modifiers) => !modifiers.disabled && pickDay(d)}
+            modifiers={{ booked: selectedSlots.map((s) => new Date(`${s.dateISO}T00:00:00`)) }}
+            modifiersClassNames={{ selected: "my-selected", today: "my-today", booked: "my-booked" }}
           />
 
-          {pendingDay && (
-            <DailyAvailabilityBar
-              setHour={setSelectedHour}
-              setMinute={setSelectedMinute}
-              startHour={dayStart}
-              endHour={dayEnd}
-              stepMinutes={30}
-              durationMinutes={timeDuration}
-              unavailable={unavailableRanges}
-              onSelect={(start, end) => {
-                // setSelectedHour(start);
-                console.log("Wybrano:", start, "→", end);
-              }}
-            />
-          )}
-
-          {/* show hour picker if pendingDay is set */}
-          {/* {pendingDay && (
-            <div className="hour-picker-wrap">
-              <CustomHourPicker
-                hour={selectedHour}
-                setHour={setSelectedHour}
-                minute={selectedMinute}
-                setMinute={setSelectedMinute}
-              />
-            </div>
-          )} */}
-
-          {/* CONFIRM BUTTON */}
-          {pendingDay && (
-            <button
-              className="approve-date-btn"
-              onClick={() => {
-                if (selectedHour == null || selectedMinute == null) {
-                  alert("Wybierz godzinę i minutę przed zatwierdzeniem spotkania.");
-                  return;
-                }
-
-                handleTimeSelected(selectedHour, selectedMinute);
-              }}
-            >
-              Zatwierdź Spotkanie
-            </button>
+          {day && (
+            <>
+              <DailyAvailabilityBar cells={cells} selected={picked} onPick={setStart} loading={!loaded} />
+              <p className="slot-hint" role="status">
+                {!loaded
+                  ? "Sprawdzam wolne terminy…"
+                  : !cells.some((c) => c.canStart)
+                    ? "Brak wolnych terminów tej długości. Wybierz inny dzień lub krótszą lekcję."
+                    : !loaded.verified
+                      ? "Nie udało się sprawdzić kalendarza. Wybierz termin, a Wojtek go potwierdzi."
+                      : null}
+              </p>
+              {full ? (
+                <p className="slot-hint">Możesz wybrać maksymalnie {MAX_SLOTS} terminów naraz.</p>
+              ) : (
+                <button type="button" className="approve-date-btn" disabled={!picked} onClick={addSlot}>
+                  {picked ? `Dodaj ${picked.start}–${picked.end}` : "Wybierz godzinę"}
+                </button>
+              )}
+            </>
           )}
 
           <div className="sidebar">
-            <h3>Wybrane terminy</h3>
-
+            <h3>
+              Wybrane terminy{selectedSlots.length > 0 && ` ${selectedSlots.length}/${MAX_SLOTS}`}
+            </h3>
             {selectedSlots.length === 0 ? (
               <p>Brak wybranych terminów</p>
             ) : (
-              <table className="slots-table">
-                <thead>
-                  <tr>
-                    <th>Dzień</th>
-                    <th>Data</th>
-                    <th>Czas</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedSlots.map((s) => {
-                    // console.log("Selected SLOT: ", s);
-                    // 🕒 Compute start time as HH:MM string
-                    const startDate = `${String(s.startHour).padStart(2, "0")}:${String(
-                      s.startMinute
-                    ).padStart(2, "0")}`;
-
-                    // 🕓 Compute end time by adding duration
-                    const endDate = new Date(`${s.dateISO}T${startDate}:00`);
-                    endDate.setMinutes(endDate.getMinutes() + s.durationMinutes);
-
-                    // 🕛 Format end time as HH:MM string
-                    const formattedEnd = `${String(endDate.getHours()).padStart(2, "0")}:${String(
-                      endDate.getMinutes()
-                    ).padStart(2, "0")}`;
-
-                    return (
-                      <tr key={s.id} className="data-row">
-                        <td>{s.weekday.charAt(0).toUpperCase() + s.weekday.slice(1)}</td>
-                        <td>{new Date(s.dateISO).toLocaleDateString("pl-PL")}</td>
-                        <td>
-                          {startDate}- {formattedEnd}
-                        </td>
-                        <td>
-                          <button
-                            onClick={() =>
-                              setSelectedSlots((prev) => prev.filter((p) => p.id !== s.id))
-                            }
-                            className="remove-slot"
-                          >
-                            Usuń
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <SlotsTable slots={selectedSlots} onRemove={(id) => setSelectedSlots((prev) => prev.filter((p) => p.id !== id))} />
             )}
           </div>
 
           <button
+            type="button"
             disabled={selectedSlots.length === 0}
             className="next-step-btn"
             onClick={() => {
@@ -379,17 +217,26 @@ const CustomCalendar: React.FC<ICustomCalendar> = ({ onClose }) => {
         </div>
       )}
 
-      {/* STEP 2 - CALENDAR FORM */}
       {step === 2 && (
-        <CalendarForm selectedSlots={selectedSlots} setStep={setStep} onSent={() => setStep(3)} />
+        <CalendarForm
+          selectedSlots={selectedSlots}
+          initial={contact}
+          onBack={(draft) => {
+            setContact(draft);
+            setStep(1);
+          }}
+          onSent={() => setStep(3)}
+        />
       )}
 
-      {/* STEP 3 - CONFIRMATION */}
       {step === 3 && (
-        <div className="booking-sent" role="status">
+        <div className="booking-sent calendar-step" role="status">
           <h2>Zgłoszenie wysłane ✅</h2>
           <p>Wojtek sprawdzi wybrane terminy i odezwie się, żeby je potwierdzić.</p>
-          <button className="next-step-btn" onClick={onClose}>
+          <div className="sidebar">
+            <SlotsTable slots={selectedSlots} />
+          </div>
+          <button type="button" className="next-step-btn" onClick={onClose}>
             Zamknij
           </button>
         </div>

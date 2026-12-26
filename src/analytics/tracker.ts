@@ -1,5 +1,4 @@
-import { collection, doc, serverTimestamp, setDoc, updateDoc, type DocumentReference } from "firebase/firestore";
-import { db } from "../utils/firebase";
+import type { UpdateData } from "firebase/firestore";
 import { SECTIONS, classifyDevice, classifySource, isBot, type Section, type SiteEvent } from "./classify";
 
 /**
@@ -20,7 +19,7 @@ const FLUSH_DELAY_MS = 1500;
 const sections = new Set<Section>(["home"]);
 const events = new Set<SiteEvent>();
 let started = false;
-let ref: DocumentReference | null = null;
+let save: ((data: UpdateData<object>) => Promise<void>) | null = null; // set once the visit is created
 let seconds = 0;
 let dirty = false;
 let flushTimer: number | undefined;
@@ -44,9 +43,9 @@ function shouldTrack(): boolean {
 function flush() {
   window.clearTimeout(flushTimer);
   flushTimer = undefined;
-  if (!ref || !dirty) return;
+  if (!save || !dirty) return;
   dirty = false;
-  updateDoc(ref, { sections: [...sections], events: [...events], seconds }).catch(() => {
+  save({ sections: [...sections], events: [...events], seconds }).catch(() => {
     /* statistics must never disturb the visitor */
   });
 }
@@ -58,7 +57,7 @@ function markDirty() {
 
 /** Record something the visitor did. Safe to call when tracking is off. */
 export function track(event: SiteEvent) {
-  if (!ref || events.has(event)) return;
+  if (!started || events.has(event)) return;
   events.add(event);
   markDirty();
 }
@@ -91,21 +90,35 @@ function observeSections() {
   }
 }
 
+async function createVisit() {
+  try {
+    const [{ collection, doc, serverTimestamp, setDoc, updateDoc }, { db }] = await Promise.all([
+      import("firebase/firestore"),
+      import("../utils/firebase"),
+    ]);
+    const ref = doc(collection(db, "visits"));
+    await setDoc(ref, {
+      startedAt: serverTimestamp(),
+      device: classifyDevice(window.innerWidth, window.matchMedia("(pointer: coarse)").matches),
+      source: classifySource(window.location.search, document.referrer, window.location.hostname),
+      sections: ["home"],
+      events: [],
+      seconds: 0,
+    });
+    save = (data) => updateDoc(ref, data);
+    flush(); // whatever happened while Firebase was loading
+  } catch {
+    /* blocked, offline, or rules not deployed: the site works without statistics */
+  }
+}
+
 export function startTracking() {
   if (started || !shouldTrack()) return;
   started = true;
 
-  ref = doc(collection(db, "visits"));
-  setDoc(ref, {
-    startedAt: serverTimestamp(),
-    device: classifyDevice(window.innerWidth, window.matchMedia("(pointer: coarse)").matches),
-    source: classifySource(window.location.search, document.referrer, window.location.hostname),
-    sections: [...sections],
-    events: [],
-    seconds: 0,
-  }).catch(() => {
-    ref = null; // e.g. rules not deployed yet
-  });
+  // Firebase is large, so it waits until the page itself has loaded
+  if (document.readyState === "complete") void createVisit();
+  else window.addEventListener("load", () => void createVisit(), { once: true });
 
   observeSections();
   window.setInterval(() => {
@@ -114,7 +127,7 @@ export function startTracking() {
     if (CHECKPOINTS.includes(seconds)) markDirty();
   }, 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && ref) {
+    if (document.visibilityState === "hidden") {
       dirty = true;
       flush();
     }

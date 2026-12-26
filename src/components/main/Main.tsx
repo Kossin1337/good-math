@@ -1,5 +1,5 @@
 import Typewriter from "./TypeWriter";
-import { ParticlesBG } from "./ParticlesBG";
+import { Suspense, lazy } from "react";
 import CtaButton from "../cta-button/CtaButton";
 
 import LocationIcon from "../../icons/LocationIcon";
@@ -12,10 +12,14 @@ import { track } from "../../analytics/tracker";
 // import avatar1 from "../../../public/profil.png";
 // import avatar2 from "../../../public/profilowe.jpg";
 
+const ParticlesBG = lazy(() => import("./ParticlesBG").then((m) => ({ default: m.ParticlesBG })));
+
 const Main = () => {
   return (
     <section className="main-section" id="home">
-      <ParticlesBG />
+      <Suspense fallback={null}>
+        <ParticlesBG />
+      </Suspense>
       {/* <div id="particles-js"></div> */}
       <div className="left-section">
         <motion.h1

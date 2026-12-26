@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { TimeHold } from "./slots";
 import type { Booking, Client, LedgerEntry, NewClient, NewLedgerEntry, SlotReview, Visit } from "./types";
 
 export type Unsubscribe = () => void;
@@ -18,7 +19,8 @@ export interface AdminRepository {
   /** Visits since the start of `from` (YYYY-MM-DD). Fetched once, not live, to keep Firestore reads low. */
   fetchVisits(from: string): Promise<VisitsResult>;
 
-  reviewSlot(bookingId: string, slotId: string, review: SlotReview): Promise<void>;
+  /** Saves the decision and, in the same step, blocks (`hold`) or frees (null) the time on the public calendar. */
+  reviewSlot(bookingId: string, slotId: string, review: SlotReview, hold: TimeHold | null): Promise<void>;
   linkBookingClient(bookingId: string, clientId: string): Promise<void>;
 
   addClient(input: NewClient): Promise<Client>;

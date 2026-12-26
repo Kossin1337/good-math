@@ -25,6 +25,7 @@
 
     .time-option {
       position: relative;
+      font-family: inherit;
       font-size: 1.1rem;
       font-weight: 600;
       color: #cfcfcf;
@@ -66,8 +67,10 @@
 
   .close-x {
     position: absolute;
-    top: 0.5rem;
-    right: 0.75rem;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 44px;
+    height: 44px;
     font-size: 1.2rem;
     background: transparent;
     border: none;
@@ -475,4 +478,66 @@
   gap: 1rem;
   padding: 2rem 1rem;
   text-align: center;
+}
+
+.custom-calendar {
+  .slot-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    color: #bdbdbd;
+  }
+  // days that already hold a chosen lesson
+  .my-booked {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      width: 5px;
+      height: 5px;
+      margin-left: -2.5px;
+      border-radius: 50%;
+      background: #39ff14;
+      pointer-events: none;
+    }
+  }
+  .time-option:focus-visible,
+  .next-step-btn:focus-visible,
+  .approve-date-btn:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+.calendar-modal:focus {
+  outline: none;
+}
+.custom-calendar .slots-table .data-row td {
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .custom-calendar .calendar-step .sidebar {
+    padding: 0.75rem 0.4rem;
+
+    .slots-table th,
+    .slots-table tbody .data-row td {
+      padding: 0.4rem 0.35rem;
+    }
+  }
+}
+.custom-calendar .slots-table .data-row td {
+  text-align: left;
+}
+@media (max-width: 340px) {
+  .custom-calendar .calendar-step .sidebar {
+    padding-inline: 0.2rem;
+
+    .slots-table {
+      font-size: 0.75rem;
+    }
+    .slots-table th,
+    .slots-table tbody .data-row td {
+      padding-inline: 0.2rem;
+    }
+  }
 }

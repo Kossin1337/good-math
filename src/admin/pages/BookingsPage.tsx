@@ -5,6 +5,8 @@ import { addMinutes } from "../data/ledgerMath";
 import { useBookings, useClients, useRepository } from "../data/repository";
 import { STATUS_LABELS, type Booking, type BookingSlot, type Client, type SlotStatus } from "../data/types";
 import { emptyDraft } from "../data/entryDraft";
+import { replyText } from "../data/messages";
+import { findConflicts, slotTime } from "../data/slots";
 import "./BookingsPage.scss";
 
 type Filter = "requested" | "approved" | "rejected" | "all";
@@ -17,22 +19,14 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 
 const normalizePhone = (p: string) => p.replace(/\D/g, "").slice(-9);
+const samePhone = (a: string, b: string) => normalizePhone(a).length === 9 && normalizePhone(a) === normalizePhone(b);
 
 const findClient = (clients: Client[], b: Booking): Client | undefined =>
   clients.find(
     (c) =>
       (b.contact.email && c.email.toLowerCase() === b.contact.email.toLowerCase()) ||
-      (b.contact.phone && normalizePhone(c.phone) === normalizePhone(b.contact.phone))
+      samePhone(c.phone, b.contact.phone)
   );
-
-const smsText = (b: Booking, s: BookingSlot) => {
-  const p = s.proposed!;
-  return (
-    `Cześć ${b.contact.fullName.split(" ")[0]}, tu Wojtek (Good Math). ` +
-    `Termin ${formatDate(s.date)} o ${s.start} jest zajęty. ` +
-    `Czy pasuje Ci ${formatDate(p.date)} (${weekdayShort(p.date)}) o ${p.start}? Daj znać :)`
-  );
-};
 
 const BookingsPage = () => {
   const repo = useRepository();
@@ -41,6 +35,8 @@ const BookingsPage = () => {
   const { rows: clients } = useClients();
   const [filter, setFilter] = useState<Filter>("requested");
   const [proposing, setProposing] = useState<{ slotId: string; date: string; start: string } | null>(null);
+  // just reviewed: stays in "Nowe" until the filter changes, so the reply can still be sent
+  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(new Set());
   const [copied, setCopied] = useState<string | null>(null);
 
   const counts = useMemo(() => {
@@ -52,9 +48,9 @@ const BookingsPage = () => {
   const visible = useMemo(
     () =>
       bookings
-        .filter((b) => filter === "all" || b.slots.some((s) => s.status === filter || (filter === "requested" && s.status === "proposed")))
+        .filter((b) => filter === "all" || reviewed.has(b.id) || b.slots.some((s) => s.status === filter || (filter === "requested" && s.status === "proposed")))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [bookings, filter]
+    [bookings, filter, reviewed]
   );
 
   /** Approving links (or creates) the client card so accounting can start right away. */
@@ -79,29 +75,34 @@ const BookingsPage = () => {
 
   const setStatus = async (b: Booking, s: BookingSlot, status: SlotStatus) => {
     if (status === "approved") await ensureClient(b);
-    await repo.reviewSlot(b.id, s.id, { status, proposed: null });
+    // accepting after a proposal means the client agreed to the new hour, so it has to stay
+    const proposed = status === "approved" ? (s.proposed ?? null) : null;
+    const hold = status === "approved" ? { ...slotTime({ ...s, status, proposed }), durationMinutes: s.durationMinutes } : null;
+    setReviewed((prev) => new Set(prev).add(b.id));
+    await repo.reviewSlot(b.id, s.id, { status, proposed }, hold);
   };
 
   const saveProposal = async (b: Booking, s: BookingSlot) => {
     if (!proposing || !proposing.date || !proposing.start) return;
-    await repo.reviewSlot(b.id, s.id, { status: "proposed", proposed: { date: proposing.date, start: proposing.start } });
+    const proposed = { date: proposing.date, start: proposing.start };
+    await repo.reviewSlot(b.id, s.id, { status: "proposed", proposed }, { ...proposed, durationMinutes: s.durationMinutes });
     setProposing(null);
   };
 
-  const copySms = async (b: Booking, s: BookingSlot) => {
+  const copyReply = async (text: string, s: BookingSlot) => {
     try {
-      await navigator.clipboard.writeText(smsText(b, s));
+      await navigator.clipboard.writeText(text);
       setCopied(s.id);
       setTimeout(() => setCopied(null), 2000);
     } catch {
-      alert(smsText(b, s));
+      alert(text);
     }
   };
 
   const toAccounting = async (b: Booking, s: BookingSlot) => {
     const c = await ensureClient(b);
     const draft = emptyDraft(c.id);
-    const eff = s.status === "proposed" && s.proposed ? s.proposed : { date: s.date, start: s.start };
+    const eff = slotTime(s);
     navigate("/admin/rozliczenia", {
       state: { draft: { ...draft, date: eff.date, start: eff.start, durationMinutes: s.durationMinutes, price: String((s.durationMinutes / 60) * 120) } },
     });
@@ -118,7 +119,10 @@ const BookingsPage = () => {
 
       <div className="chip-filters" role="tablist">
         {FILTERS.map((f) => (
-          <button key={f.key} role="tab" aria-selected={filter === f.key} className={`chip ${filter === f.key ? "on" : ""}`} onClick={() => setFilter(f.key)}>
+          <button key={f.key} role="tab" aria-selected={filter === f.key} className={`chip ${filter === f.key ? "on" : ""}`} onClick={() => {
+              setFilter(f.key);
+              setReviewed(new Set());
+            }}>
             {f.label}
             <span className="chip__count">{counts[f.key]}</span>
           </button>
@@ -159,27 +163,42 @@ const BookingsPage = () => {
               {b.additionalInfo && <p className="booking-card__note">„{b.additionalInfo}”</p>}
 
               <ul className="slot-list">
-                {b.slots.map((s) => (
+                {b.slots.map((s) => {
+                  const time = s.status === "approved" ? slotTime(s) : s;
+                  const moved = time.date !== s.date || time.start !== s.start;
+                  const conflicts = findConflicts(s, bookings);
+                  const reply = replyText(b, s);
+                  return (
                   <li key={s.id} className={`slot slot--${s.status}`} data-testid="slot">
                     <div className="slot__when">
                       <span className="slot__date">
-                        {weekdayShort(s.date)} {formatDate(s.date)}
+                        {weekdayShort(time.date)} {formatDate(time.date)}
                       </span>
                       <span className="slot__time">
-                        {s.start}–{addMinutes(s.start, s.durationMinutes)} <small>({s.durationMinutes} min)</small>
+                        {time.start}–{addMinutes(time.start, s.durationMinutes)} <small>({s.durationMinutes} min)</small>
                       </span>
                       {s.status === "proposed" && s.proposed && (
                         <span className="slot__proposed">
                           → propozycja: {weekdayShort(s.proposed.date)} {formatDate(s.proposed.date)} o {s.proposed.start}
                         </span>
                       )}
+                      {moved && (
+                        <span className="slot__moved">
+                          zmieniono z: {formatDate(s.date)}, {s.start}
+                        </span>
+                      )}
+                      {conflicts.map((c, i) => (
+                        <span key={i} className={`slot__conflict ${c.status === "requested" ? "" : "slot__conflict--hard"}`}>
+                          ⚠ Pokrywa się: {c.name}, {c.start}–{c.end} ({STATUS_LABELS[c.status].toLowerCase()})
+                        </span>
+                      ))}
                     </div>
                     <span className={`status status--${s.status}`}>{STATUS_LABELS[s.status]}</span>
 
                     <div className="slot__actions">
                       {s.status !== "approved" && (
                         <button className="admin-btn admin-btn--small admin-btn--ok" onClick={() => setStatus(b, s, "approved")}>
-                          Akceptuj
+                          {s.status === "proposed" ? "Klient się zgodził" : "Akceptuj"}
                         </button>
                       )}
                       {s.status !== "rejected" && (
@@ -195,10 +214,22 @@ const BookingsPage = () => {
                           Inna godzina
                         </button>
                       )}
-                      {s.status === "proposed" && (
-                        <button className="admin-btn admin-btn--small" onClick={() => copySms(b, s)}>
-                          {copied === s.id ? "Skopiowano ✓" : "Kopiuj SMS"}
-                        </button>
+                      {reply && (
+                        <>
+                          <button className="admin-btn admin-btn--small" onClick={() => copyReply(reply, s)} title={reply}>
+                            {copied === s.id ? "Skopiowano ✓" : "Kopiuj odpowiedź"}
+                          </button>
+                          {b.contact.phone && (
+                            <a className="admin-btn admin-btn--small touch-only" href={`sms:${b.contact.phone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(reply)}`}>
+                              Wyślij SMS
+                            </a>
+                          )}
+                          {b.contact.email && (
+                            <a className="admin-btn admin-btn--small" href={`mailto:${b.contact.email}?subject=${encodeURIComponent("Good Math: Twoja lekcja")}&body=${encodeURIComponent(reply)}`}>
+                              Wyślij e-mail
+                            </a>
+                          )}
+                        </>
                       )}
                       {s.status === "approved" && (
                         <button className="admin-btn admin-btn--small" onClick={() => toAccounting(b, s)}>
@@ -226,7 +257,8 @@ const BookingsPage = () => {
                       </form>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </li>
           );

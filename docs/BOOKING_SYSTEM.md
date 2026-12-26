@@ -266,6 +266,24 @@ Route `/admin` in the same React app (code-split, visitors never download it).
   (payment without a lesson), rate 80/120/140 zł/h → price auto-filled and
   editable, amount paid (with "= cena" shortcut), method, note.
 
+**Reviewing a slot**
+
+- After *Inna godzina*, **Klient się zgodził** accepts the new hour (the original one is
+  shown as "zmieniono z").
+- A slot that overlaps another live request shows who it clashes with.
+- Every decision has a ready reply: copy it, open it as an e-mail, or as an SMS on a phone.
+- Accepted and proposed hours are written to `busy/{bookingId}_{slotId}` as
+  `{ date, start, durationMinutes }` in the same batch as the decision. The public calendar
+  reads that collection next to `/api/freebusy`, so those times disappear for other clients.
+  Rejecting frees them. No names are stored there, because it is publicly readable.
+
+**Public calendar rules** (`src/booking/schedule.ts`, unit tested)
+
+- A lesson can only start where its whole length fits before closing and between busy times.
+- All-day and overnight Google events block the matching part of each day.
+- Up to 10 slots per request, several per day allowed.
+- If a source cannot be read, the client is told that the time still needs confirming.
+
 **Notifications while the panel is open**
 
 - Tab title shows `(n)` pending slots; the *Zgłoszenia* tab has a badge.
@@ -286,7 +304,7 @@ ledger/{id}    { date, clientId, start, end, price, paid, method, note, createdA
 
 Security rules: `firestore.rules` in the repo (deploy with
 `firebase deploy --only firestore:rules`). Visitors can only *create*
-`meetings` / `contact` / `visits`; everything else is owner-only.
+`meetings` / `contact` / `visits` and read `busy`; everything else is owner-only.
 
 Code: `src/admin/` — `data/` (types, repository interface, Firestore and demo
 implementations, `ledgerMath.ts` with unit tests), `pages/`, `auth/`.
